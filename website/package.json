@@ -10,7 +10,8 @@
     "build": "next build",
     "check": "fumadocs-mdx && tsc --noEmit",
     "check:links": "node scripts/check-links.mjs",
-    "verify": "npm run check:version && npm run check && npm run build && npm run check:links && npm run check:search",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "verify": "npm run check:version && npm run check:contrast && npm run check && npm run build && npm run check:links && npm run check:search",
     "postinstall": "fumadocs-mdx",
     "predev": "node scripts/assets.mjs",
     "prebuild": "node scripts/assets.mjs",
@@ -21,10 +22,14 @@
     "fumadocs-core": "^16.16.2",
     "fumadocs-mdx": "^15.4.6",
     "fumadocs-ui": "^16.16.2",
+    "katex": "^0.19.1",
     "lucide-react": "^0.468.0",
     "next": "16.4.1",
+    "pele": "^1.13.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",

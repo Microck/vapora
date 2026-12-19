@@ -1,34 +1,95 @@
 ---
 title: "Vapora documentation"
-description: "Install, scan, explore and export."
+description: "Install Vapora, scan public Steam friend networks, inspect dated history, and export reproducible data."
 ---
 
-Vapora maps public Steam friend networks. Run it locally as a desktop app, browser app or CLI.
+Vapora maps public Steam friend networks locally as a desktop app, browser interface, or CLI.
+
+Run a bounded first scan from a built source checkout:
+
+```bash
+export STEAM_API_KEY='YOUR_KEY'
+npm start -- estimate 'https://steamcommunity.com/id/example' --depth 1
+npm start -- scan 'https://steamcommunity.com/id/example' --preset inner
+```
 
 ## Start here
 
-1. [Install Vapora](/docs/getting-started/installation).
-2. [Set your Steam API key](/docs/getting-started/api-key).
-3. [Make your first scan](/docs/getting-started/first-scan).
+<Cards>
+  <Card
+    title="Installation"
+    description="Download the desktop package for Windows, Linux, or macOS, or build from source."
+    href="/docs/getting-started/installation"
+  />
+  <Card
+    title="Steam API key"
+    description="Configure a session key, desktop OS-encrypted storage, or CLI environment variables."
+    href="/docs/getting-started/api-key"
+  />
+  <Card
+    title="Your first scan"
+    description="Verify a profile, run a bounded depth-1 scan, inspect results, and save exports."
+    href="/docs/getting-started/first-scan"
+  />
+</Cards>
 
-## Explore and manage runs
+## Common workflows
 
-| You want to… | Start with |
-| --- | --- |
-| Explore communities and profile details | [Network explorer](/docs/guides/network) |
-| Inspect previous names, friendships or comments | [History](/docs/guides/history) |
-| Use Gephi or spreadsheet exports | [Gephi workflow](/docs/guides/gephi) |
-| Resume, back up or move a run | [Saved runs](/docs/guides/saved-runs) |
-| Use the terminal | [CLI reference](/docs/reference/cli) |
-| Change an option or interpret a field | [Settings](/docs/reference/settings), [exports](/docs/reference/exports) |
-| Understand what the data cannot establish | [Privacy and coverage](/docs/explanation/privacy) |
-| Contribute code or documentation | [Development](/docs/project/development) |
+<Cards>
+  <Card
+    title="Explore the network"
+    description="Filter communities, locate hubs, pin nodes, and export 4,096-pixel PNG images."
+    href="/docs/guides/network"
+  />
+  <Card
+    title="History captures"
+    description="Inspect dated persona names, avatars, friendship periods, and profile comments."
+    href="/docs/guides/history"
+  />
+  <Card
+    title="Rerank offline"
+    description="Tune ranking weights and baselines on saved runs without repeating Steam calls."
+    href="/docs/guides/ranking"
+  />
+  <Card
+    title="Export to Gephi or Obsidian"
+    description="Continue graph analysis in Gephi or browse Markdown profile notes in Obsidian."
+    href="/docs/guides/obsidian"
+  />
+</Cards>
+
+## Reference and boundaries
+
+<Cards>
+  <Card
+    title="CLI reference"
+    description="Review every command, flag, output format, and exit behavior."
+    href="/docs/reference/cli"
+  />
+  <Card
+    title="Scoring and populations"
+    description="Read the exact count index, combined ranking, and location support formulas."
+    href="/docs/reference/scoring"
+  />
+  <Card
+    title="Local HTTP API"
+    description="Inspect the loopback JSON endpoints backing the browser and desktop interfaces."
+    href="/docs/reference/local-api"
+  />
+  <Card
+    title="Privacy and coverage"
+    description="Separate observed public evidence from private lists, missing data, and heuristics."
+    href="/docs/explanation/privacy"
+  />
+</Cards>
 
 ## Version and scope
 
-- **Version:** 2.2.6, TypeScript + Effect.
-- **Desktop:** includes the history runtime. Browser and CLI use a source checkout.
-- **Screenshots:** local fixture profiles.
-- **Original Python app:** preserved on [legacy](https://github.com/Microck/vapora/tree/legacy).
+- **Version:** 2.2.6, TypeScript and Effect 4.
+- **Desktop packages:** Bundle the app, Electron runtime, and history collector.
+- **Screenshots:** Rendered from local fixture profiles.
+- **Legacy Python app:** Preserved on the [legacy](https://github.com/Microck/vapora/tree/legacy) branch.
 
-Scores describe captured evidence. Private data stays unknown; friendships, comments and location fields do not prove real-life relationships or residence. See [privacy and coverage](/docs/explanation/privacy).
+<Callout type="info" title="Public evidence only">
+  Scores measure captured public signals. Friendships, comments, and self-reported location codes do not prove real-life relationships or residence.
+</Callout>

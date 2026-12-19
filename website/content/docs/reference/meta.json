@@ -5,6 +5,7 @@
     "settings",
     "exports",
     "scoring",
-    "history-format"
+    "history-format",
+    "local-api"
   ]
 }

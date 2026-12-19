@@ -1,29 +1,51 @@
 ---
 title: "Export to Gephi"
-description: "Continue exploring an observed network in a graph analysis tool."
+description: "Import Vapora node and edge tables into Gephi while preserving edge types and SteamID64 text."
 ---
 
-## Before you start
+## Prerequisites
 
-Complete a scan and open its output folder or download its Gephi exports. Keep `nodes.csv` and `edges.csv` from the same run together.
+Complete a scan and locate `gephi/nodes.csv` and `gephi/edges.csv` inside `outputs/<run-id>/`, or download both files from **Exports**.
 
+<Steps>
+<Step>
 
+### Import nodes first
 
-1. Create a project and import `gephi/nodes.csv` as a nodes table.
-2. Import `gephi/edges.csv` as undirected edges.
-3. Filter `Kind` to `friend` for friendship analysis; include `group` for shared membership.
-4. Run ForceAtlas2, color by `modularity_class`, and size by `betweenness` or `degree`.
+Create a new Gephi project and import `gephi/nodes.csv` as a **Nodes table**. Keep the `Id` column as a string so SteamID64 values never round.
 
-Start with friendship edges, then inspect shared-group links separately. Degree filters and k-core analysis can help explore dense groups. Communities and centrality describe the collected graph, which may cover only part of a person's network.
+</Step>
+<Step>
 
+### Import undirected edges
 
+Import `gephi/edges.csv` into the same workspace as an **Edges table** with graph type **Undirected**.
 
-## Preserve the meaning of each edge
+</Step>
+<Step>
 
-`Kind=friend` describes an observed friendship; `Kind=group` describes shared membership. Mixing these creates a different graph. Steam IDs should stay exact text identifiers.
+### Separate friendship and group edges
 
-## Reproduce your analysis
+Filter `Kind` to `friend` before running friendship layout or centrality metrics. Inspect `Kind = group` edges in a separate pass.
 
-Keep the original `scan.json`, `analysis.json` and collection settings beside your Gephi project. Record filters and layout choices when sharing a visualization. A truncated or partially observed network remains partial after importing it.
+</Step>
+<Step>
 
-See [exports reference](/docs/reference/exports) for the exact columns and [network metrics](/docs/guides/network) for their interpretation.
+### Run ForceAtlas2 and style nodes
+
+Run **ForceAtlas2**, partition node colors by `modularity_class`, and scale node sizes by `betweenness` or `degree`.
+
+</Step>
+</Steps>
+
+## Keep edge semantics intact
+
+`Kind = friend` records observed public friendships. `Kind = group` records shared Steam group membership.
+
+Mixing both edge kinds alters layout geometry and centrality scores. Keep `Id`, `Source`, and `Target` formatted as text in spreadsheets and graph tools.
+
+## Keep analysis reproducible
+
+Store `scan.json` and `analysis.json` beside your Gephi workspace to retain collection caps, timestamps, and coverage counts.
+
+A truncated or partially observed scan remains partial after import. See the [exports reference](/docs/reference/exports) for every CSV column and [network exploration](/docs/guides/network) for metric definitions.

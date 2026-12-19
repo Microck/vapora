@@ -1,33 +1,73 @@
 ---
 title: "How Vapora works"
-description: "One local engine shared by desktop, browser and CLI."
+description: "How the shared TypeScript and Effect engine coordinates scanning, workers, storage, and UI modes."
 ---
 
-1. Resolve the target and collect profiles through the Steam Web API.
-2. Walk friendships breadth first, saving checkpoints after completed scan units.
-3. Build an undirected friendship graph with separate optional group edges.
-4. Compute communities, centrality, friend rankings and location signals.
-5. Save reports and exports in a unique run folder.
+Desktop, browser, and CLI modes share one TypeScript and Effect 4 engine. Only the host wrapper changes between modes.
 
-Vapora uses public API observations and local history files. Account history is fetched separately after account verification or selection; blocked requests remain visible and do not stop Steam scans. Missing observations and truncated graphs remain visible in the report.
+```mermaid
+flowchart TB
+  subgraph Surfaces[Launch modes]
+    Desktop[Electron desktop host]
+    Browser[Local browser UI]
+    CLI[Node.js CLI]
+  end
 
-## Shared engine
+  subgraph Core[Shared TypeScript and Effect engine]
+    Server[Loopback HTTP server]
+    Scanner[BFS scanner and Steam client]
+    History[Isolated Chromium history helper]
+    Store[Atomic checkpoint storage]
+    Workers[Analysis and Obsidian worker threads]
+  end
 
-| Layer | Main source |
+  Desktop --> Server
+  Browser --> Server
+  Server --> Scanner
+  Server --> History
+  Server --> Store
+  Server --> Workers
+  CLI --> Scanner
+  CLI --> Store
+  CLI --> Workers
+  Scanner --> Store
+  History --> Store
+```
+
+## Engine pipeline
+
+1. Parse and validate the target identifier, then verify Steam API access against the seed profile.
+2. Crawl public friend lists breadth first, saving an atomic `scan.json` checkpoint after each completed unit.
+3. Enrich admitted accounts with batched summaries, batched ban checks (up to 100 per call), and optional groups or games.
+4. Offload undirected friendship graph construction, Louvain communities, betweenness centrality, and rankings to a worker thread.
+5. Write `analysis.json`, CSV exports, and timestamped `run.log` entries into a unique run directory.
+
+## Source layer map
+
+| Responsibility | Module |
 | --- | --- |
-| CLI argument parsing and dispatch | `src/cli.ts` |
-| Target parsing | `src/ids.ts` |
-| Steam observations, pacing and retries | `src/steam.ts` |
-| Breadth-first collection and checkpoint frontier | `src/scanner.ts` |
-| Graph construction, ranking and exports | `src/analysis.ts`, `src/scoring.ts` |
-| Validated local persistence | `src/storage.ts`, `src/model.ts` |
-| Loopback HTTP server | `src/server.ts` |
-| History collection and normalization | `src/history-browser.ts`, `src/history-provider.ts`, `src/history.ts` |
-| Browser renderer | `ui/` |
-| Electron host and fixed preload bridge | `scripts/desktop.mjs`, `scripts/desktop-preload.cjs` |
+| CLI parsing and command dispatch | `src/cli.ts` |
+| SteamID64, SteamID2, SteamID3, and URL validation | `src/ids.ts` |
+| Paced Steam Web API client with retry backoff | `src/steam.ts` |
+| Breadth-first frontier and ETA estimation | `src/scanner.ts` |
+| Graphology metrics, ranking, and RFC 4180 CSV export | `src/analysis.ts`, `src/scoring.ts`, `src/analysis-worker.ts` |
+| Offline Obsidian vault ZIP worker | `src/obsidian.ts` |
+| Schema validation and atomic local storage | `src/storage.ts`, `src/model.ts` |
+| Loopback HTTP server and CSP guard | `src/server.ts` |
+| Background history browser and parser | `src/history-browser.ts`, `src/history-provider.ts`, `src/history.ts` |
+| Browser renderer and Sigma graph explorer | `ui/` |
+| Electron window and main-frame IPC bridge | `scripts/desktop.mjs`, `scripts/desktop-preload.cjs` |
 
-The TypeScript + Effect application shares collection, analysis and storage across all three launch modes. The desktop renderer is isolated from Node and uses a fixed IPC surface. The history collector uses an independent temporary Chromium session; it does not receive the Steam API key or renderer bridge.
+## Process and credential isolation
 
-## Why saved observations matter
+The Electron renderer runs with `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`, calling only fixed main-frame IPC handlers for window controls and opening output folders.
 
-A checkpoint stores settings, profiles and the pending frontier. Analysis and CSV files are derived from that local record. This enables resume, offline reranking and export rebuilding, while retaining coverage and observation dates. A history refresh is separate from a Steam scan and never blocks it.
+Account history collection spawns a separate temporary Chromium profile via the frozen Pydoll helper. That helper receives standard browser environment variables only and never sees `STEAM_API_KEY` or the desktop IPC bridge.
+
+Graph metrics and Obsidian ZIP compression run in Node.js worker threads so cancellation, state polling, and window controls remain responsive during large runs.
+
+## Why local checkpoints matter
+
+`scan.json` stores settings, raw observations, timestamps, and the remaining queue. Every downstream report, CSV table, and Obsidian note derives from that single file.
+
+Keeping raw observations separate from derived exports enables clean resume after interruption, offline reranking, deterministic export rebuilds, and auditable coverage counts.

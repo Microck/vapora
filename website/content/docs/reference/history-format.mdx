@@ -1,46 +1,82 @@
 ---
 title: "History formats and dates"
-description: "Accepted inputs, capture identity, membership and coverage semantics."
+description: "Accepted history payloads, timestamp limits, membership precedence, comment IDs, and coverage rules."
 ---
 
-## Accepted inputs
+## Accepted input formats
 
-Vapora accepts normalized account history JSON, profile NDJSON and the provider's flattened Svelte data/chunk stream. A capture must identify one account. Mixed accounts, mismatched attachments and malformed recognized sections fail explicitly. Browser imports are limited to 2 MB.
+Vapora accepts four UTF-8 history formats for a single Steam account:
 
-```json
+- Normalized profile JSON with `steamID64` and `historic` sections (`persona`, `realName`, `url`, `pfp`, `comments`, `friends`).
+- Profile NDJSON with one profile object per line for the same account.
+- Exported Vapora history reports retaining their `sources` and `snapshots`.
+- Complete provider Svelte data and chunk streams (`type: "data"` and `type: "chunk"`) and `SteamHistoryCapture` documents.
+
+Browser imports accept up to **2 MB**. Multi-account payloads, cross-account run attachments, and malformed recognized sections fail before modifying saved data.
+
+```json title="Minimal normalized profile JSON"
 {
   "steamID64": "76561198000000000",
   "name": "Example",
   "lastChecked": 1750000000,
   "historic": {
     "friends": [
-      { "Friend": "76561198000000001", "FriendDate": 1700000000, "UnfriendDate": 0, "Name": "Friend" }
+      {
+        "Friend": "76561198000000001",
+        "FriendDate": 1700000000,
+        "UnfriendDate": 0,
+        "Name": "Friend"
+      }
     ],
-    "persona": [], "url": [], "pfp": [], "comments": []
+    "persona": [],
+    "url": [],
+    "pfp": [],
+    "comments": []
   }
 }
 ```
 
-## Dates
+## Timestamp and duration rules
 
-Supplied profile observation dates (`lastChecked`, `lastUpdated`) must be integer Unix seconds from 0 through 4102444800. Missing or null dates remain unknown. Record dates that are missing, null or malformed display as Undated and stay outside date-range filters. Capture/retrieval time is distinct from provider observation time.
+| Rule | Behavior |
+| --- | --- |
+| Observation date fields | `lastChecked` and `lastUpdated` must be integer Unix seconds in `0..4102444800`, or `null` |
+| Missing or malformed record dates | Rendered as `Undated` and excluded from date-range filters |
+| Capture vs observation time | Retrieval timestamp (`capturedAt`) stays separate from provider observation time |
+| Open friendship period | `UnfriendDate` of `0`, `null`, or omitted closes at the source observation date |
+| Overlapping periods | Merged as a time union so shared spans count once |
+| Contradictory periods | Retained for inspection with `durationSeconds: null` |
 
-A zero or missing `UnfriendDate` means open as of the source date. Open ends stop at the source date for duration calculation. Overlaps count once; contradictory intervals remain inspectable and have no unqualified duration.
+## Membership resolution
 
-## Membership
+Vapora resolves membership from the newest authoritative observation, comparing live Steam friend-list dates against historical observation dates.
 
-The newest authoritative observation determines current presence/absence. A complete live list establishes either; a partial list establishes presence only. Same-date contradictions stay unknown. Former requires friendship evidence and authoritative absence; Other means no captured friendship evidence. A newer closure supersedes a provisional open interval.
+| Status | Rule |
+| --- | --- |
+| `current` | Present in the newest authoritative live list or open in the newest valid capture |
+| `former` | Historical friendship evidence exists and a newer authoritative source confirms absence |
+| `other` | Appears as a commenter without captured friendship evidence |
+| `unknown` | Same-date live and historical observations disagree, or periods lack valid bounds |
 
-## Comment identity
+A complete public live friend list establishes presence or absence. A partial or non-public list establishes presence only. Newer closures supersede older open periods.
 
-Provider, target and supplied comment ID identify a comment. Numeric IDs must be safe integers; fractional or rounded IDs fail. Exact string IDs preserve precision. Numeric/string representations of one ID refer to the same event. Versions are retained; display chooses the newest observation date, then capture time.
+## Comment identity and deduplication
 
-Anonymous author/date/message tuples use the largest multiplicity in a single capture across captures, labeled estimated. Identified and anonymous events remain separate. Comment ranking describes captured scope, not all comments ever made.
+| Comment type | Identity key and counting rule |
+| --- | --- |
+| Identified (`CommentID` or `ID`) | Keyed by provider, target, and ID; safe integers and exact strings match as one comment |
+| Unsafe numeric ID | Rejected explicitly; supply large IDs as JSON strings |
+| Multiple versions | Every version stays retained; UI shows the newest observation date, breaking ties by `capturedAt` |
+| Anonymous (no ID) | Keyed by author, timestamp, and message; keeps the highest single-capture count labeled `estimated` |
 
-## Preservation and coverage
+## Preservation and coverage limits
 
-Every distinct original UTF-8 input, capture, provider field and comment version remains exportable. Byte-identical reimports are idempotent; distinct captures are not automatically pruned. Original-input downloads preserve their bytes.
+Byte-identical reimports deduplicate automatically. Every distinct UTF-8 input, provider field, and comment version remains exportable via **Original**.
 
-Automatic fetching records profile and page responses and their URLs. Malformed or repeated pages, empty pages before declared totals, inconsistent totals, request failures and bounded limits produce partial coverage. Profile-summary totals remain separate from accessible endpoint totals. Provider-restricted records are not inferred from a discrepancy.
+Automatic background captures stop and record `partial` or `unavailable` coverage when hitting any bound:
 
-See [History workflow](/docs/guides/history) and the [product contract](https://github.com/Microck/vapora/blob/main/docs/product-contract.md#history-restoration-and-analysis).
+- 3-minute session deadline per account fetch.
+- 100-page cap per section or 2 MB capture cap.
+- Malformed JSON, repeated pages, empty pages before declared totals, or changing page totals.
+
+See [history captures](/docs/guides/history) for viewer workflows and the [product contract](https://github.com/Microck/vapora/blob/main/docs/product-contract.md#history-restoration-and-analysis).

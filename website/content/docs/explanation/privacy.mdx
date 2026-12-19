@@ -1,37 +1,48 @@
 ---
-title: "Privacy, coverage and limits"
-description: "Separate observed evidence from absence, identity and real-world claims."
+title: "Privacy, coverage, and limits"
+description: "Distinguish public Steam observations from private lists, missing data, and heuristic rankings."
 ---
 
-## Public access only
+## Public observations only
 
-Vapora uses the Steam Web API and public observations. It does not bypass profile privacy. Profile visibility and friend-list visibility differ; a private friend list is not an empty public list. Unknown visibility is not proof of privacy.
+Vapora queries public Steam Web API endpoints and public account history records. It does not bypass Steam privacy settings or infer hidden lists.
 
-| Display state | Meaning |
+Profile visibility and friend-list visibility are independent settings. A private friend list is never treated as an empty public list.
+
+| Display label | Observation state |
 | --- | --- |
-| Off | Optional collection disabled |
-| Private | Privacy prevents observation |
-| Skipped | Collection skipped by the selected policy |
-| Not scanned | Observation has not been collected |
-| Unavailable | A request or provider could not supply the observation |
-| Not provided | A public location field was absent |
+| **Off** | Optional signal collection (`groups` or `games`) was disabled |
+| **Private** | Steam returned HTTP 401 or a private visibility state |
+| **Skipped** | Collection skipped this profile under **Skip private profiles** |
+| **Not scanned** | Collection did not reach this profile before stopping |
+| **Unavailable** | Steam or the provider denied or omitted complete data |
+| **Not provided** | Public profile published no country or city code |
 
-## Collection boundaries
+## How collection boundaries affect metrics
 
-The node cap includes the target. Depth bounds expansion. Ranking may use known direct friends outside the admitted graph, while metrics use only admitted accounts. Truncated graphs and failed observations remain visible. Estimates at depths 3–5 cover the first two levels only.
+**Nodes** includes the target account and limits the admitted graph. **Depth** limits breadth-first expansion hops from the seed.
 
-## Heuristics
+Graph metrics (`degree`, `betweenness`, `modularity_class`, `hub`) evaluate admitted accounts and observed friendship edges only. Friend rankings still retain known direct friends outside the node cap when other direct friends list them.
 
-Communities and centrality describe the captured graph. Ranking indices measure supplied support, not the probability of friendship. Steam country/state/city fields are self-reported codes, not verified residence. Network and captured friend-comment location evidence remain separate.
+Estimates at depths 3 through 5 sample only the first two levels. Truncated graphs and private lists alter centrality and community boundaries, so always read the coverage counts alongside any score.
 
-## Dated sources
+## Why scores and locations are heuristics
 
-Account history is an independent source. Its observation time differs from retrieval time and current Steam facts. Partial histories cannot prove absence. Provider comment totals can be stale or include records inaccessible to a fresh public session.
+- **Communities and hubs** describe structural links inside the captured subset, not offline social circles.
+- **Ranking scores** measure captured mutual and overlap support, not probabilities of real-world friendship.
+- **Location signals** aggregate self-reported Steam country and city codes, which users can leave blank or set arbitrarily.
+- **Network vs comment locations** stay completely separate so two different data sources never blend silently.
 
-## Local credentials and data
+## Dated history limits
 
-The browser server binds to loopback, validates Host and mutation origins, and restricts downloads to known run artifacts. Desktop keys can use OS-backed encryption; browser keys are session-only. Keys never appear in reports. Saved runs and history can contain profile observations and comments: inspect their contents before sharing.
+Account history comes from a separate dated provider. Its observation timestamps (`lastChecked`) differ from both retrieval timestamps and current live Steam lists.
 
-## Project scope
+Partial history captures cannot establish absence. Profile-summary comment totals may lag behind accessible pages or include supporter-only deleted comments.
 
-Vapora is independent and unofficial, with no affiliation or endorsement from Valve or Steam. The original Python implementation and old local formats are separate from the current app. There is no automatic migration.
+## Local security and sharing care
+
+The HTTP server binds strictly to `127.0.0.1`, validates `Host` and `Origin` headers, sets a strict Content Security Policy, and allows downloads only for known run artifacts.
+
+API keys never appear in saved runs, logs, or exports. Saved runs and history captures do contain public profile names, avatars, and comments, so review exported files before sharing them.
+
+Vapora is unofficial and not affiliated with or endorsed by Valve or Steam.

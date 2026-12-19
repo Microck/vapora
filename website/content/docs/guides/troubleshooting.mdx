@@ -1,29 +1,60 @@
 ---
 title: "Troubleshooting"
-description: "Recover scans, exports and history while preserving saved observations."
+description: "Diagnose Steam API errors, checkpoint write failures, port conflicts, and history collection issues."
 ---
 
-| Problem | What to do |
+Every error below maps directly to Vapora's runtime diagnostics. Saved observations stay intact when an operation fails.
+
+## Scanning and API errors
+
+<Accordions>
+  <Accordion title="Steam denied access (HTTP 403)">
+    Verify your 32-character API key in **Set API key** or `STEAM_API_KEY`. If access fails only on groups, Steam requires publisher permissions for that endpoint and Vapora marks groups unavailable for the rest of the run.
+  </Accordion>
+  <Accordion title="Private or unavailable observations">
+    Open **Run info** to check the coverage breakdown. Vapora reads public Steam Web API endpoints only and cannot bypass profile or friend-list privacy settings.
+  </Accordion>
+  <Accordion title="Failed, cancelled, or unfinished scan">
+    Fix the cause reported in the banner or `run.log`, open the run in **Results**, and select **Resume run**. A run still marked `running` after an unexpected shutdown also resumes from its last checkpoint.
+  </Accordion>
+  <Accordion title="Invalid checkpoint or legacy file">
+    Start a fresh scan. Vapora 2 does not migrate legacy Python runs or earlier checkpoint formats, and leaves unrecognized files untouched on disk.
+  </Accordion>
+  <Accordion title="Slow scan progress">
+    Lower **Depth**, reduce **Nodes**, or uncheck **Link via shared groups** and **Link via shared games**. Each optional signal adds per-profile API requests.
+  </Accordion>
+</Accordions>
+
+## Filesystem, launch, and port errors
+
+| Symptom or code | Recovery action |
 | --- | --- |
-| Access denied | Check the API key. Group access may require publisher permissions. |
-| Private or unavailable observations | Check the coverage report. Vapora cannot bypass profile privacy. |
-| Failed or cancelled scan | Fix the reported issue, open the saved run and Resume. After a server restart, a run still marked running can also be resumed. |
-| Invalid checkpoint | Start a fresh run. Legacy Python files and earlier local formats are not migrated; existing files remain untouched. |
-| Slow scan | Reduce depth, node cap or optional group/game requests. |
-| Port in use | Run `npm start -- serve --port 3001`. |
-| Missing `VCRUNTIME140.dll` on Windows | Install the matching Visual C++ runtime from the [installation guide](/docs/getting-started/installation#browser-and-cli-from-source), then relaunch. |
-| Checkpoint save failed | Read the filesystem code in the error. Free disk space or fix permissions as directed; close apps holding the file. Vapora retries brief Windows replacement blocks. After fixing the issue, choose Resume run. The last successfully saved checkpoint remains available. |
-| Disk error while saving ranking | Fix disk space or permissions, then run `npm start -- analyze RUN_ID --root DIRECTORY` to regenerate exports from the saved checkpoint. |
+| Port `3000` already in use | Run `npm start -- serve --port 3001` or pass `--port 0` for any free port |
+| Missing `VCRUNTIME140.dll` on Windows | Install the matching Visual C++ runtime listed in [Installation](/docs/getting-started/installation#platform-requirements-for-source-checkouts) |
+| `ENOSPC` or `EDQUOT` on checkpoint save | Free space on the data-root drive, then run **Resume run** |
+| `EACCES`, `EPERM`, or `EBUSY` on save | Check folder permissions and close tools locking `scan.json`, then retry |
+| `EROFS` on save | Point `--root` or `VAPORA_ROOT` to a writable directory |
+| Disk error while saving ranking | Fix disk space or permissions, then run `npm start -- analyze RUN_ID --root DIRECTORY` |
 
-| History issue | Recovery |
+Vapora retries brief Windows rename contention automatically for up to 1.55 seconds and cleans up failed temporary files.
+
+## History collection errors
+
+| Issue | Recovery action |
 | --- | --- |
-| History provider blocked | Retry or refresh the selected account; the last dated capture stays available |
-| History runtime missing from a source checkout | Run `npm run build:history` with Python 3.10+ |
-| Missing display or browser | Use a graphical desktop and a built history runtime |
-| Comment totals differ | Inspect section coverage and provider totals; inaccessible records are not invented |
-| History belongs to another account | Import only captures for the selected run's SteamID64 |
-| Invalid optional cache or attachment | Inspect the original file; valid scan reports still open with an explicit history error |
+| History blocked the request (HTTP 403) | Select **Retry** or **Refresh** later, or import a local capture; the last dated capture stays available |
+| History runtime is missing | Run `npm run build:history` with Python 3.10+, or reinstall the desktop package |
+| History helper could not start | Verify a graphical desktop session exists on Linux and rebuild the runtime if OS or architecture changed |
+| Comment totals differ from profile summary | Inspect section coverage; supporter-only deleted comments and stale summaries are not invented |
+| History belongs to another account | Import captures whose `steamID64` matches the selected run's seed account |
+| Browser import rejected (> 2 MB) | Trim exports under 2 MB or import from the CLI with `npm start -- history FILE` |
 
-## Report a reproducible issue
+## Report an issue
 
-Include Vapora version, OS, launch mode, steps, the visible error and relevant redacted `run.log` entries. Describe scan settings and whether the issue reproduces with a small run. Do not include API keys or `.env` files. Open an issue on [GitHub](https://github.com/Microck/vapora/issues).
+Open an issue on [GitHub](https://github.com/Microck/vapora/issues) with these details:
+
+- Vapora version, operating system, and launch mode (desktop, browser, or CLI).
+- Exact steps to reproduce and the visible error message.
+- Scan settings and relevant redacted lines from `run.log`.
+
+Never attach Steam API keys or `.env` files to issue reports.

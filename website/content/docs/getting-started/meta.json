@@ -1,5 +1,6 @@
 {
-  "title": "Start here",
+  "title": "Getting started",
+  "defaultOpen": true,
   "pages": [
     "installation",
     "api-key",

@@ -1,66 +1,96 @@
 ---
 title: "History captures"
-description: "Load, refresh and inspect dated account history."
+description: "Fetch, refresh, import, and inspect dated Steam account history separately from live scans."
 ---
+
+Account history runs independently of Steam scanning. Blocked or failed history fetches never stop Steam collection and always preserve the last dated capture.
+
+```mermaid
+flowchart TD
+  Live[Background Chromium fetch] --> Norm[Validate and normalize]
+  Import[Local JSON, NDJSON, or stream] --> Norm
+  Norm --> Merge[Merge distinct captures]
+  Merge --> Cache[history/SteamID64.json]
+  Cache --> View[Standalone History viewer]
+  Cache --> Attach[Attach to matching run]
+  Attach --> RunArt[outputs/run-id/history.json]
+```
 
 ## Load and refresh automatically
 
-1. Verify a target or select a recent avatar. Vapora loads that account's history separately from the Steam scan.
-2. Loading runs in the background without opening a browser window. A blocked request keeps the last capture and offers Retry.
-3. Use **History**, below **Save settings** and **Load settings**, to open the viewer. Use **Refresh** to fetch again; saved captures are reused until then.
+<Steps>
+<Step>
 
-Typing a target does not make requests. A history failure does not block Steam scanning.
+Verify a target with **Look up target profile**, or select a profile in the recent-avatar rail.
 
-| Result | What Vapora keeps |
+</Step>
+<Step>
+
+Wait for the windowless background fetch to finish. Typing a target never starts a fetch.
+
+</Step>
+<Step>
+
+Select **History** on the rail to open the viewer. Vapora reuses saved captures until you select **Refresh**.
+
+</Step>
+</Steps>
+
+| Fetch outcome | What Vapora keeps |
 | --- | --- |
-| Complete fetch | All history sections and paginated responses, with source URLs |
-| Partial fetch | Returned records plus the failed section or count discrepancy |
-| Blocked or failed refresh | The last dated capture, with a Retry option |
+| Complete | All six sections and paginated responses with source URLs |
+| Partial | Returned records plus section errors or count discrepancies |
+| Blocked or failed | The previous dated capture with a **Retry** control |
 
-Matching captures attach to run results. Historical facts stay separate from current Steam observations; source dates stay separate from retrieval time.
+Matching captures attach automatically to saved runs for the same SteamID64. Source observation dates stay separate from retrieval timestamps and live Steam data.
 
 ### Why comment totals can differ
 
-Automatic loading uses a fresh public session and requests every comment page, including deleted-comment pages.
+Automatic loading uses a fresh unauthenticated browser session and requests both `all` and `deleted` comment pages.
 
 - Some deleted comments require an authenticated supporter session.
-- The profile-summary counter may be stale or include inaccessible records.
-- Vapora records the summary total and accessible endpoint total separately. A gap marks coverage partial; missing comments are not invented.
-- Imported authenticated captures retain the records supplied by the user.
+- Profile-summary counters can lag behind accessible endpoint pages.
+- Vapora reports both counts separately and marks any gap as partial rather than inventing missing comments.
 
-## Inspect the viewer
+## Inspect the history viewer
 
 ![History viewer with local fixture profiles](/screenshots/history.png)
 
 | Section | Contents |
 | --- | --- |
-| Friends | Friendship periods and membership evidence |
-| Profile | Previous names, URLs and avatars |
-| Comments | Captured messages and a separate comment ranking |
-| Profile and bans | Dated profile metadata and ban observations |
+| **Friends** | Friendship periods, union durations, and membership status |
+| **Profile** | Previous persona names, real names, custom URLs, and avatars |
+| **Comments** | Captured comments and a separate friend-comment ranking |
+| **Profile and bans** | Dated profile metadata and historical ban records |
 
-Use search, friendship filters and date ranges to narrow the view. Profile and ban date filters use the source observation date.
+Filter records by text search, membership status, or date range. Profile and ban date filters evaluate the source observation timestamp.
 
-The friend-comment index uses positive-count authors with friendship evidence anywhere in the captures, including former friends. Changing the friendship filter does not change that reference population.
+The friend-comment index uses positive-count authors who have friendship evidence anywhere in the captures, including former friends. Changing the membership filter does not change that reference population.
 
 ## Import a local capture
 
-Use **Import history**, or:
+Select **Import history** in the viewer (up to **2 MB** in the browser), or run the CLI command:
 
-```sh
-npm start -- history FILE
+```bash
+npm start -- history profile.json
+npm start -- history profile.json --run 20260401T120000Z-a1b2c3d4e5f6
 ```
 
-Accepted inputs: normalized JSON, profile NDJSON and complete provider Svelte data/chunk streams. Browser imports accept up to **2 MB**.
+Vapora accepts normalized JSON, profile NDJSON, exported Vapora history reports, and complete provider Svelte data streams.
 
-```json
+```json title="profile.json"
 {
   "steamID64": "76561198000000000",
   "name": "Example",
   "lastChecked": 1750000000,
   "historic": {
     "friends": [
-      { "Friend": "76561198000000001", "FriendDate": 1700000000, "UnfriendDate": 0, "Name": "Friend" }
+      {
+        "Friend": "76561198000000001",
+        "FriendDate": 1700000000,
+        "UnfriendDate": 0,
+        "Name": "Friend"
+      }
     ],
     "persona": [],
     "url": [],
@@ -70,23 +100,19 @@ Accepted inputs: normalized JSON, profile NDJSON and complete provider Svelte da
 }
 ```
 
-Every capture, unknown field and original input stays in the export. **Original** downloads the input unchanged. Automatic captures preserve raw profile/page responses and can be reimported.
+Every distinct original capture and unknown field stays preserved. Select **Original** in the viewer to download the exact original bytes unchanged.
 
-## Interpret dates
+## Interpret dates and attachments
 
-| Field or condition | Meaning |
+| Condition | Meaning |
 | --- | --- |
-| Dates | Unix seconds |
-| Zero or missing `UnfriendDate` | Friends as of the source date, not necessarily today |
+| Timestamp unit | Integer Unix seconds (`0` through `4102444800`) |
+| `UnfriendDate` is `0` or absent | Open friendship as of the source observation date |
 | `lastChecked` or `lastUpdated` | Provider observation date |
-| Newer closure | Supersedes an older open record |
-| Overlapping intervals | Count once |
-| Invalid or contradictory periods | Remain inspectable, with unknown duration |
+| Newer closure | Supersedes an older open friendship record |
+| Overlapping periods | Unioned and counted once |
+| Contradictory periods | Preserved for inspection with unknown duration |
 
-## Attach to a saved run
+Attach history only to runs matching the same `steamID64`. Cross-account imports fail before modifying saved files.
 
-Attach history only to a run for the same Steam account. It reopens with that run and adds `history.json` to exports. You can also import history independently.
-
-## Related references
-
-[History formats and date rules](/docs/reference/history-format) · [Scoring](/docs/reference/scoring) · [Privacy and coverage](/docs/explanation/privacy)
+See [history formats and dates](/docs/reference/history-format) for schema rules and [scoring](/docs/reference/scoring) for comment-index formulas.

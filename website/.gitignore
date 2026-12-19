@@ -3,6 +3,7 @@ node_modules/
 .source/
 out/
 public/screenshots/
+public/fonts/
 public/vapora.svg
 public/favicon.ico
 *.tsbuildinfo

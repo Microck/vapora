@@ -1,103 +1,72 @@
 ---
 title: "Maintain and publish the docs"
-description: "Edit, verify and publish the documentation."
+description: "Edit MDX content, verify builds, inspect dual-mode theme tokens, and deploy to GitHub Pages."
 ---
 
 ## Local workflow
 
-From the repository root:
+Run all documentation commands inside `website/` with Node.js 24 or later:
 
-```sh
+```bash
 cd website
 npm ci
 npm run dev
 ```
 
-| Change | File or directory |
+| Asset or area | Location |
 | --- | --- |
-| Page content | `content/docs/` |
-| Navigation order | Each folder's `meta.json` |
-| Theme | `app/global.css` |
-| Screenshots | Repository `docs/screenshots/`, copied before dev/build |
-| Logo | Repository `assets/vapora.svg`, copied before dev/build |
+| MDX pages | `website/content/docs/` |
+| Sidebar ordering | `meta.json` in each docs folder |
+| Theme tokens and fonts | `website/app/global.css` |
+| Logo and favicon | `website/components/brand-logo.tsx`, `website/app/icon.svg` |
+| OG image generator | `website/app/og/docs/[...slug]/route.tsx` |
+| Screenshots and fonts | Copied from repo `docs/screenshots/` and `assets/` by `scripts/assets.mjs` |
 
-```sh
+Run the full verification suite before opening a pull request:
+
+```bash
 npm run verify
 ```
 
-Verification checks types, renders every page, validates links and anchors, and tests the exported search index with the real client. CI runs the same checks on documentation PRs.
+`npm run verify` checks version alignment, TypeScript types, WCAG contrast ratios across light and dark OKLCH tokens, the static production build, internal links and anchors, LLM Markdown exports, OG images, and static search.
 
-Screenshots open at full size when selected. Platform and shell tabs keep each set of commands together; code blocks support copying.
+## Source-of-truth mapping
 
-## Writing conventions
+Verify factual edits against the matching source file:
 
-Keep the README as a practical entry point with runnable examples. The site follows [Diátaxis](https://diataxis.fr/start-here/): tutorials, task guides, reference and explanation.
-
-| Information | Check against |
+| Documentation area | Source of truth |
 | --- | --- |
-| Defaults and ranges | `src/model.ts` |
+| Defaults, ranges, and schemas | `src/model.ts` |
 | CLI commands and flags | `src/cli.ts` |
-| Exports | `src/analysis.ts` |
-| Formulas | `src/scoring.ts` |
+| Export schemas and CSV columns | `src/analysis.ts`, `src/obsidian.ts` |
+| Scoring formulas | `src/scoring.ts`, `src/analysis.ts` |
+| Loopback HTTP API | `src/server.ts` |
+| History formats and bounds | `src/history.ts`, `src/history-provider.ts` |
 
-- Keep paragraphs short; use steps for tasks and tables for comparisons.
-- Put source dates, coverage and missing-data rules beside the affected feature.
-- Label illustrative IDs and fixture screenshots.
-- Preserve release and verification reports as dated evidence.
+## Dual-mode design system
 
-## Design
+The site supports both light and dark themes using OKLCH `--color-fd-*` tokens rooted in Vapora's Steam olive and maize palette, with self-hosted Motiva Sans fonts and zero external font requests.
 
-The docs use the original Steam olive palette from `ui/style.css`.
+| Role | Light mode (OKLCH) | Dark mode (OKLCH) |
+| --- | --- | --- |
+| Canvas (`--color-fd-background`) | `oklch(0.985 0.006 126)` | `oklch(0.205 0.019 128)` |
+| Elevated surface (`--color-fd-card`) | `oklch(0.962 0.008 126)` | `oklch(0.24 0.022 128)` |
+| Body ink (`--color-fd-foreground`) | `oklch(0.2 0.02 128)` | `oklch(0.925 0.012 124)` |
+| Muted ink (`--color-fd-muted-foreground`) | `oklch(0.43 0.024 128)` | `oklch(0.78 0.02 124)` |
+| Accent (`--color-fd-primary`) | `oklch(0.425 0.095 134)` | `oklch(0.845 0.105 98)` |
 
-| Role | Color |
+Code blocks use `vitesse-light` and `vitesse-dark` Shiki themes. Architecture and lifecycle diagrams render statically to theme-aware SVG via `pele`.
+
+## Static export and deployment
+
+`.github/workflows/docs.yml` builds `website/out/` and publishes it to [vapora.micr.dev](https://vapora.micr.dev/) on GitHub Pages without requiring a server runtime or Steam credentials.
+
+| Static route | Purpose |
 | --- | --- |
-| Page background | `#3e4637` |
-| Navigation and controls | `#4c5844` |
-| Hover | `#5a6a50` |
-| Text | `#d8ded3` |
-| Active links and focus | `#d8cc75` |
-
-Controls have square edges. Navigation works on desktop and mobile, with visible keyboard focus and reduced-motion support. No remote fonts or assets are required.
-
-## Build and host
-
-```sh
-npm ci
-npm run verify
-```
-
-The site is hosted on [vapora.micr.dev](https://vapora.micr.dev/) through GitHub Pages. It documents the local app; the Steam scanner runs locally.
-
-1. The documentation workflow verifies PR changes.
-2. On `main`, it uploads the checked `website/out/` artifact.
-3. The `github-pages` environment deploys after a successful build. Manual runs are also available through Actions.
-
-The static export needs no Steam key or application server.
-
-| Route | Content |
-| --- | --- |
-| `/` | Opens the docs overview |
-| `/docs/reference/cli/` | CLI reference, served from `index.html` |
-| `/api/search` | Static search index, read in the browser |
-| [`/llms.txt`](/llms.txt) | Documentation index for text clients |
-| [`/llms-full.txt`](/llms-full.txt) | Full documentation, including all command tabs |
-| `/404.html` | Missing-page response |
-
-| Hosting setting | Value |
-| --- | --- |
-| Pages publishing source | GitHub Actions |
-| Custom domain | `vapora.micr.dev` |
-| DNS CNAME | `vapora` → `microck.github.io` |
-| Next.js `basePath` | None; deployed at the domain root |
-| HTTPS | Enforce after GitHub issues the certificate |
-
-## Implementation references
-
-- [Fumadocs Next.js installation](https://www.fumadocs.dev/docs/manual-installation/next)
-- [Fumadocs MDX integration](https://www.fumadocs.dev/docs/mdx/next)
-- [Fumadocs static export](https://www.fumadocs.dev/docs/deploying/static)
-- [Built-in static search](https://www.fumadocs.dev/docs/headless/search/orama)
-- [Fumadocs theme variables](https://www.fumadocs.dev/docs/ui/theme)
-- [Diátaxis documentation framework](https://diataxis.fr/start-here/)
-- [Steam application context](https://store.steampowered.com/about/)
-- [kagi-cli README](https://github.com/Microck/kagi-cli/blob/main/README.md)
+| `/` | Branded landing page with quick start and workflow links |
+| `/docs/` | Documentation overview and navigation cards |
+| `/api/search` | Prebuilt static search index queried locally in the browser |
+| [`/llms.txt`](/llms.txt) | Markdown index of every docs page |
+| [`/llms-full.txt`](/llms-full.txt) | Combined Markdown export of all docs pages |
+| `/llms.mdx/docs/<path>.md` | Per-page clean Markdown for copy actions and AI agents |
+| `/og/docs/<path>/image.png` | Static Open Graph preview images generated at build time |
