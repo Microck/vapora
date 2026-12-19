@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { Cause, Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { Cause, Effect, Fiber, Layer, ManagedRuntime, Schema } from "effect";
 import { defaults, SteamId } from "../src/model.js";
 import * as Scanner from "../src/scanner.js";
 import * as Steam from "../src/steam.js";
@@ -153,4 +153,34 @@ test("500-account fixture collection remains readable during checkpoints and com
     }
     assert.ok(!(await readdir(join(root, "outputs", initial.id))).some((name) => name.endsWith(".tmp")));
   } finally { await runtime.dispose(); await fixture.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("Storage.create cleans up its run directory on failure or interruption", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vapora-create-cleanup-"));
+  const runtime = ManagedRuntime.make(Storage.layer(root));
+  const originalRename = fs.rename;
+  try {
+    const store = await runtime.runPromise(Storage.Service);
+    const failedScan = scan([player(seed, [])]);
+    fs.rename = async () => { throw Object.assign(new Error("Simulated failure"), { code: "ENOSPC" }); };
+    syncBuiltinESMExports();
+    const outcome = await runtime.runPromise(store.create(failedScan).pipe(Effect.result));
+    assert.equal(outcome._tag, "Failure");
+    fs.rename = originalRename;
+    syncBuiltinESMExports();
+    const afterFail = await runtime.runPromise(store.recent());
+    assert.deepEqual(afterFail.issues, []);
+    assert.deepEqual(afterFail.runs, []);
+
+    const interruptedScan = scan([player(seed, [])]);
+    const fiber = runtime.runFork(store.create(interruptedScan));
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    const afterInterrupt = await runtime.runPromise(store.recent());
+    assert.deepEqual(afterInterrupt.issues, []);
+  } finally {
+    fs.rename = originalRename;
+    syncBuiltinESMExports();
+    await runtime.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
 });

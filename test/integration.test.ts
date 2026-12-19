@@ -711,3 +711,78 @@ test("assertion lint accepts justified exports and rejects undocumented assertio
     await execute(process.execPath, args);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("Scanner checkpoints groups before games so resume does not re-fetch completed groups", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vapora-groups-ckpt-"));
+  const fixture = await steamFixture();
+  fixture.friends.set(seed, []);
+  fixture.failures.set("/IPlayerService/GetOwnedGames/v1/", { status: 503, remaining: 10 });
+  const settings = { ...defaults, depth: 1, maxNodes: 2, requestsPerMinute: 0, includeGroups: true, includeGames: true };
+  const runtime = ManagedRuntime.make(Layer.mergeAll(Storage.layer(root), Steam.layer({ key, requestsPerMinute: 0, baseUrl: fixture.url, retryBaseMs: 1 })));
+  try {
+    const initial = await runtime.runPromise(Scanner.create(seed, settings));
+    // Initial checkpoint before Scanner.run must be resumable (cancelled), never stuck in running.
+    assert.equal(initial.status, "cancelled");
+    assert.equal((await runtime.runPromise(Effect.gen(function* () { return yield* (yield* Storage.Service).read(initial.id); }))).status, "cancelled");
+    await assert.rejects(runtime.runPromise(Scanner.run(initial)));
+    const groupCallsAfterFail = fixture.requests.filter((req) => req.path.includes("GetUserGroupList")).length;
+    assert.equal(groupCallsAfterFail, 1);
+    const saved = await runtime.runPromise(Effect.gen(function* () { return yield* (yield* Storage.Service).read(initial.id); }));
+    assert.equal(saved.status, "failed");
+    assert.notEqual(saved.players[0]?.groupsStatus, "pending");
+    fixture.failures.delete("/IPlayerService/GetOwnedGames/v1/");
+    const resumed = await runtime.runPromise(Scanner.run(saved));
+    assert.equal(resumed.status, "complete");
+    assert.equal(fixture.requests.filter((req) => req.path.includes("GetUserGroupList")).length, 1);
+  } finally { await runtime.dispose(); await fixture.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("explicit server and CLI history imports recover from a corrupt account history cache", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vapora-corrupt-cache-"));
+  const execute = promisify(execFile);
+  const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+  const cachePath = join(root, "history", `${seed}.json`);
+  const validCapture = JSON.stringify({ steamID64: seed, name: "Recovered", lastChecked: 1700000000, historic: { friends: [{ Friend: second, FriendDate: 100 }] } });
+  const app = await Server.start({ root, key: "", port: 0 });
+  try {
+    await writeFile(cachePath, "{corrupt json", "utf8");
+    const lookup = await fetch(`${app.origin}/api/history/account`, {
+      method: "POST",
+      headers: { origin: app.origin, "content-type": "application/json" },
+      body: JSON.stringify({ id: seed, refresh: false }),
+    });
+    assert.equal(lookup.status, 400);
+    assert.match(await lookup.text(), /Saved account history is invalid\. Import a valid capture explicitly\./);
+
+    const imported = await fetch(`${app.origin}/api/history`, {
+      method: "POST",
+      headers: { origin: app.origin, "content-type": "application/json" },
+      body: JSON.stringify({ contents: validCapture }),
+    });
+    assert.equal(imported.status, 200);
+    const report = Schema.decodeUnknownSync(History.HistoryReport)(await imported.json());
+    assert.equal(report.profile.name, "Recovered");
+
+    await writeFile(cachePath, "{corrupt json again", "utf8");
+    const inputPath = join(root, "recover.json");
+    await writeFile(inputPath, validCapture, "utf8");
+    await execute(process.execPath, [cli, "history", inputPath, "--root", root]);
+    const restored = Schema.decodeUnknownSync(Schema.fromJsonString(History.HistoryReport))(await readFile(cachePath, "utf8"));
+    assert.equal(restored.profile.name, "Recovered");
+
+    // Mixed-account cache (profile belongs to seed, but retained sources include another account) must reject and stay intact.
+    const foreign = History.view(await Effect.runPromise(History.parse(JSON.stringify({ steamID64: second, historic: {} }))));
+    const mixedCache = JSON.stringify({ ...restored, sources: [...restored.sources, ...foreign.sources] });
+    await writeFile(cachePath, mixedCache, "utf8");
+    const mixedHttp = await fetch(`${app.origin}/api/history`, {
+      method: "POST",
+      headers: { origin: app.origin, "content-type": "application/json" },
+      body: JSON.stringify({ contents: validCapture }),
+    });
+    assert.equal(mixedHttp.status, 400);
+    assert.match(await mixedHttp.text(), /retained captures belong to another Steam account/);
+    assert.equal(await readFile(cachePath, "utf8"), mixedCache);
+    await assert.rejects(execute(process.execPath, [cli, "history", inputPath, "--root", root]), /retained captures belong to another Steam account/);
+    assert.equal(await readFile(cachePath, "utf8"), mixedCache);
+  } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
+});

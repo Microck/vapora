@@ -23,8 +23,9 @@ export const create = Effect.fn("Scanner.create")(function* (target: string, set
   const parsed = yield* Identifiers.parse(target);
   const seed = parsed.kind === "id" ? parsed.id : yield* steam.resolve(parsed.vanity);
   const now = new Date().toISOString();
+  // Persist initial checkpoint as cancelled (resumable) until Scanner.run installs its onExit lifecycle boundary.
   const scan: Scan = {
-    version: 2, id: Storage.runId(), seed, createdAt: now, updatedAt: now, status: "running", error: null,
+    version: 2, id: Storage.runId(), seed, createdAt: now, updatedAt: now, status: "cancelled", error: null,
     settings, players: [newPlayer(seed, 0, settings)], queue: [seed], truncated: false,
   };
   yield* store.create(scan);
@@ -137,18 +138,19 @@ export const run = Effect.fn("Scanner.run")(function* (initial: Scan, observe: O
       yield* checkpoint("Enriching profiles");
     }
     for (const player of scan.players) {
-      let enriched = player;
-      if (player.groupsStatus === "pending") {
-        const groups = yield* measured(steam.groups(player.id));
-        enriched = { ...enriched, groupsStatus: groups.status, groups: groups.values };
+      let current = player;
+      if (current.groupsStatus === "pending") {
+        const groups = yield* measured(steam.groups(current.id));
+        current = { ...current, groupsStatus: groups.status, groups: groups.values };
+        scan = { ...scan, players: scan.players.map((p) => p.id === current.id ? current : p) };
+        yield* checkpoint("Collecting optional signals");
       }
-      if (player.gamesStatus === "pending") {
-        const games = yield* measured(steam.games(player.id));
-        enriched = { ...enriched, gamesStatus: games.status, games: games.values };
+      if (current.gamesStatus === "pending") {
+        const games = yield* measured(steam.games(current.id));
+        current = { ...current, gamesStatus: games.status, games: games.values };
+        scan = { ...scan, players: scan.players.map((p) => p.id === current.id ? current : p) };
+        yield* checkpoint("Collecting optional signals");
       }
-      if (enriched === player) continue;
-      scan = { ...scan, players: scan.players.map((p) => p.id === player.id ? enriched : p) };
-      yield* checkpoint("Collecting optional signals");
     }
     yield* publish("Analyzing network");
     yield* Analysis.exportRun(scan);

@@ -5,7 +5,7 @@ import { Context, Effect, Layer, Schedule, Schema, Semaphore } from "effect";
 import { InputError, Scan, Settings, StorageError, RunId, SteamId } from "./model.js";
 
 import type { Artifact } from "./model.js";
-import { HistoryReport } from "./history.js";
+import { HistoryReport, HistoryReportData } from "./history.js";
 export { artifacts } from "./model.js";
 const ProfileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/));
 function filesystemHint(code: string): string {
@@ -111,15 +111,28 @@ export const layer = (directory = process.cwd()) => Layer.effect(Service, Effect
         throw error;
       }));
       if (contents === null) return null;
-      const report = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(HistoryReport))(contents).pipe(
-        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly." })),
+      const parsed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(HistoryReportData))(contents).pipe(
+        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly.", code: "INVALID_ACCOUNT_HISTORY" })),
       );
-      if (report.profile.steamID64 !== id) return yield* Effect.fail(new StorageError({ message: "Cached history belongs to another Steam account. Inspect its original captures before replacing it." }));
-      return report;
+      if (parsed.profile.steamID64 !== id) {
+        return yield* Effect.fail(new StorageError({ message: "Cached history belongs to another Steam account. Inspect its original captures before replacing it." }));
+      }
+      if (!parsed.sources.every((source) => source.snapshots.every((snapshot) => snapshot.steamID64 === id))) {
+        return yield* Effect.fail(new StorageError({ message: "Saved account history is invalid because retained captures belong to another Steam account. Inspect its original captures before replacing it." }));
+      }
+      return yield* Schema.decodeUnknownEffect(HistoryReport)(parsed).pipe(
+        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly.", code: "INVALID_ACCOUNT_HISTORY" })),
+      );
     }),
     create: Effect.fn("Storage.create")(function* (scan: Scan) {
-      yield* io("Could not create a unique output directory.", () => mkdir(join(output, scan.id), { mode: 0o700 }));
-      yield* save(scan);
+      const dir = join(output, scan.id);
+      // Clean up the newly created run directory if save fails or the fiber is interrupted before scan.json exists.
+      yield* Effect.uninterruptibleMask((restore) => Effect.gen(function* () {
+        yield* io("Could not create a unique output directory.", () => mkdir(dir, { mode: 0o700 }));
+        yield* restore(save(scan)).pipe(
+          Effect.onError(() => Effect.promise(() => rm(dir, { recursive: true, force: true }).catch(() => {}))),
+        );
+      }));
     }),
     recent: Effect.fn("Storage.recent")(function* () {
       const entries = yield* io("Could not list saved runs.", () => readdir(output, { withFileTypes: true }));

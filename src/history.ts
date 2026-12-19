@@ -49,11 +49,12 @@ const CommentRank = Schema.Struct({
   latest: Schema.NullOr(timestamp), status: Membership, asOf: Schema.NullOr(timestamp), share: Schema.Number,
   index: Schema.NullOr(Schema.Number), inReference: Schema.Boolean,
 });
-export const HistoryReport = Schema.Struct({
+export const HistoryReportData = Schema.Struct({
   profile: Profile, sources: Bundle.fields.sources, warning: Schema.String, warnings: Schema.Array(Schema.String),
   friends: Schema.Array(DurationRank), comments: Schema.Array(Comment), commenters: Schema.Array(CommentRank),
   locations: Schema.Array(Scoring.LocationSignal), locationCoverage: Scoring.LocationCoverage, referenceSize: Schema.Number,
-}).check(Schema.makeFilter((report) => report.sources.every((source) => source.snapshots.every((snapshot) => snapshot.steamID64 === report.profile.steamID64))
+});
+export const HistoryReport = HistoryReportData.check(Schema.makeFilter((report) => report.sources.every((source) => source.snapshots.every((snapshot) => snapshot.steamID64 === report.profile.steamID64))
   ? undefined : "Every retained history snapshot must belong to the report's Steam account."));
 export interface HistoryReport extends Schema.Schema.Type<typeof HistoryReport> {}
 export const HistoryState = Schema.Struct({
@@ -155,9 +156,17 @@ function streamValues(lines: readonly typeof Schema.Json.Type[]): typeof Schema.
 }
 function streamProfiles(lines: readonly typeof Schema.Json.Type[]): Record[] {
   const found: Record[] = [];
+  // unflatten shares DAG references across pool indices; visit each container once to avoid O(2^N) traversal.
+  const visited = new Set<typeof Schema.Json.Type>();
   const visit = (value: typeof Schema.Json.Type) => {
-    if (Array.isArray(value)) { for (const item of value) visit(item); return; }
-    const row = object(value); if (!row) return;
+    if (Array.isArray(value)) {
+      if (visited.has(value)) return;
+      visited.add(value);
+      for (const item of value) visit(item);
+      return;
+    }
+    const row = object(value); if (!row || visited.has(row)) return;
+    visited.add(row);
     if (sid(row.steamID64) && object(row.historic)) { found.push(row); return; }
     for (const item of Object.values(row)) visit(item);
   };
@@ -274,21 +283,27 @@ function friendshipRecords(versions: ReadonlyMap<number | null, readonly Friends
   return { asOf: ordered[0]?.[0] ?? null, periods: periodSources.map((entry) => entry.record), periodSources, metadata: metadata?.record ?? {} };
 }
 const openPeriod = (row: Record) => row.UnfriendDate === undefined || row.UnfriendDate === null || row.UnfriendDate === 0;
-function membership(periods: readonly Record[], asOf: number | null) {
-  if (asOf === null || !periods.length) return "unknown" as const;
-  const starts = periods.map((row) => time(row.FriendDate)).filter((date) => date !== null);
+function membership(periodSources: readonly { record: Record; asOf: number | null }[], asOf: number | null) {
+  if (asOf === null || !periodSources.length) return "unknown" as const;
+  const starts = periodSources.map(({ record }) => time(record.FriendDate)).filter((date) => date !== null);
   const latest = starts.length ? Math.max(...starts) : null;
-  const endings = new Set(periods.filter((row) => time(row.FriendDate) === latest).map((row) => openPeriod(row) ? null : time(row.UnfriendDate) ?? undefined));
-  if (latest === null || latest > asOf || endings.size !== 1 || endings.has(undefined)) return "unknown" as const;
+  if (latest === null || latest > asOf) return "unknown" as const;
+  const latestEntries = periodSources.filter(({ record }) => time(record.FriendDate) === latest);
+  // Validate each candidate period against the observation date of the snapshot that asserted it.
+  if (latestEntries.some(({ asOf: observed }) => observed === null || latest > observed)) return "unknown" as const;
+  const endings = new Set(latestEntries.map(({ record }) => openPeriod(record) ? null : time(record.UnfriendDate) ?? undefined));
+  if (endings.size !== 1 || endings.has(undefined)) return "unknown" as const;
   const end = [...endings][0];
-  return end === null ? "current" as const : end !== undefined && end >= latest && end <= asOf ? "former" as const : "unknown" as const;
+  if (end === null) return "current" as const;
+  if (end === undefined || end < latest || end > asOf || latestEntries.some(({ asOf: observed }) => observed === null || end > observed)) return "unknown" as const;
+  return "former" as const;
 }
 function unionDuration(periods: readonly { record: Record; asOf: number | null }[], range: Filter) {
   const intervals: [number, number][] = []; const conflicts: string[] = [];
   for (const { record: row, asOf: observed } of periods) {
     if (observed === null) { conflicts.push("Source date unavailable"); continue; }
     const start = time(row.FriendDate); const end = openPeriod(row) ? observed : time(row.UnfriendDate);
-    if (!start || end === null || start > end || end > observed) { conflicts.push("Missing or inconsistent friendship dates"); continue; }
+    if (start === null || end === null || start > end || end > observed) { conflicts.push("Missing or inconsistent friendship dates"); continue; }
     const clippedStart = Math.max(start, range.from ?? 0); const clippedEnd = Math.min(end, range.to ?? observed);
     if (clippedStart <= clippedEnd) intervals.push([clippedStart, clippedEnd]);
   }
@@ -304,7 +319,7 @@ function friends(bundle: Bundle, scan: Scan | undefined, range: Filter) {
   const result = [...versions].map(([id, records]) => {
     const { periods, asOf, periodSources, metadata } = friendshipRecords(records);
     // Latest source resolves closures before intervals are unioned. No OR of old open flags.
-    const historicalStatus = membership(periods, asOf);
+    const historicalStatus = membership(periodSources, asOf);
     const livePresence = seed?.friends.includes(id) ?? false;
     const liveAuthority = liveAsOf !== null && liveAsOf >= (asOf ?? -1) && (livePresence || seed?.friendsStatus === "public");
     const liveStatus = livePresence ? "current" as const : "former" as const;
@@ -361,7 +376,7 @@ export function view(bundle: Bundle, scan?: Scan, range: Filter = {}, settings: 
     const eventTime = comment.timestamp;
     const present = eventTime !== null && friend?.periodSources.some(({ record, asOf }) => {
       const start = time(record.FriendDate); const end = openPeriod(record) ? asOf : time(record.UnfriendDate);
-      return start !== null && start > 0 && end !== null && start <= eventTime && eventTime < end;
+      return start !== null && end !== null && start <= eventTime && eventTime < end;
     });
     return { ...comment, friendAtComment: present ? "yes" as const : "unknown" as const };
   });
