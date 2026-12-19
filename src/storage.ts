@@ -112,14 +112,20 @@ export const layer = (directory = process.cwd()) => Layer.effect(Service, Effect
       }));
       if (contents === null) return null;
       const report = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(HistoryReport))(contents).pipe(
-        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly." })),
+        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly.", code: "INVALID_ACCOUNT_HISTORY" })),
       );
       if (report.profile.steamID64 !== id) return yield* Effect.fail(new StorageError({ message: "Cached history belongs to another Steam account. Inspect its original captures before replacing it." }));
       return report;
     }),
     create: Effect.fn("Storage.create")(function* (scan: Scan) {
-      yield* io("Could not create a unique output directory.", () => mkdir(join(output, scan.id), { mode: 0o700 }));
-      yield* save(scan);
+      const dir = join(output, scan.id);
+      // Clean up the newly created run directory if save fails or the fiber is interrupted before scan.json exists.
+      yield* Effect.uninterruptibleMask((restore) => Effect.gen(function* () {
+        yield* io("Could not create a unique output directory.", () => mkdir(dir, { mode: 0o700 }));
+        yield* restore(save(scan)).pipe(
+          Effect.onError(() => Effect.promise(() => rm(dir, { recursive: true, force: true }).catch(() => {}))),
+        );
+      }));
     }),
     recent: Effect.fn("Storage.recent")(function* () {
       const entries = yield* io("Could not list saved runs.", () => readdir(output, { withFileTypes: true }));

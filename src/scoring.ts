@@ -31,11 +31,20 @@ function fraction(numerator: bigint, denominator: bigint): number {
   const scale = 1000000000000000000n;
   return Number(numerator * scale / denominator) / Number(scale);
 }
+function compareString(a: string, b: string): number {
+  return a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+function compareLocation(a: { country: string; state: string | null; city: number }, b: { country: string; state: string | null; city: number }): number {
+  if (a.country !== b.country) return compareString(a.country, b.country);
+  if (a.state !== b.state) return a.state === null ? -1 : b.state === null ? 1 : compareString(a.state, b.state);
+  return a.city - b.city;
+}
 export function locations(contributors: readonly LocationContributor[], settings: Pick<Ranking, "locationAggregation" | "locationBaseline">): LocationSignal[] {
   const cities = new Map<string, { country: string; state: string | null; city: number; counts: number[] }>();
   for (const record of contributors) {
     if (!record.country || record.city === null) continue;
-    const key = `${record.country}/${record.state ?? ""}/${record.city}`;
+    // Tuple JSON distinguishes null vs "" state and prevents "/" inside country/state from colliding.
+    const key = JSON.stringify([record.country, record.state, record.city]);
     const city = cities.get(key) ?? { country: record.country, state: record.state, city: record.city, counts: [] };
     city.counts.push(record.count); cities.set(key, city);
   }
@@ -45,7 +54,7 @@ export function locations(contributors: readonly LocationContributor[], settings
       : counts.reduce((sum, count) => sum + BigInt(count), 0n),
   }));
   const total = supports.reduce((sum, city) => sum + city.support, 0n);
-  supports.sort((a, b) => a.support === b.support ? `${a.country}/${a.state}/${a.city}`.localeCompare(`${b.country}/${b.state}/${b.city}`) : a.support > b.support ? -1 : 1);
+  supports.sort((a, b) => a.support === b.support ? compareLocation(a, b) : a.support > b.support ? -1 : 1);
   return supports.map(({ support, ...city }) => {
     const share = total ? fraction(support, total) : null;
     const baseline = BigInt(settings.locationBaseline);

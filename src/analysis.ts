@@ -179,7 +179,8 @@ export function analyze(scan: Scan): Report {
 export function csv(rows: readonly (readonly (string | number | boolean | null)[])[]): string {
   return rows.map((row) => row.map((field) => {
     let value = field === null ? "" : String(field);
-    if (/^[\s]*[=+@-]/.test(value) && !Number.isFinite(Number(value))) value = `'${value}`;
+    // Only unguarded plain negative decimals are safe; leading whitespace or "+" can trigger spreadsheet formulas.
+    if (/^[\s]*[=+@-]/.test(value) && !/^-\d+(?:\.\d+)?$/.test(value)) value = `'${value}`;
     return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
   }).join(",")).join("\r\n") + "\r\n";
 }

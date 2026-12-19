@@ -54,9 +54,9 @@ const readPages = Effect.fn("History.pages")(function* (session: Session, docume
     if (documentBytes + pageBytes > maxBytes - 32768) {
       error = "The capture reached its 2 MB limit."; break;
     }
+    if (captured + batch.data.length > total) { error = "History returned more rows than its declared page total."; break; }
     documentBytes += pageBytes;
     seen.add(signature); pages.push(page); captured += batch.data.length;
-    if (captured > total) { error = "History returned more rows than its declared page total."; break; }
     if (captured === total) break;
     if (!batch.data.length) { error = "History ended pagination before its declared total."; break; }
     if (count === pageLimit - 1) error = "The section reached its 100-page limit.";
@@ -97,8 +97,8 @@ export const fetchAccount = Effect.fn("History.fetchAccount")(function* (id: Ste
           captured++;
         }
       }
-      // The All endpoint defines the total; deleted-only additions extend that returned scope.
-      total = error ? total : Math.max(total ?? 0, captured);
+      // Keep total >= captured even when deleted pagination fails partway after yielding unique rows.
+      total = Math.max(total ?? 0, deleted.total ?? 0, captured);
     }
     const expected = counts._tag === "Success" ? counts.success[section] ?? null : null;
     if (!error && expected !== null && expected !== captured) error = summaryMismatch(section, expected, captured);

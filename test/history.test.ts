@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, ManagedRuntime, Schema } from "effect";
@@ -537,4 +537,126 @@ test("cyclic deferred chunks fail explicitly at the stream boundary", async () =
     { type: "chunk", id: 2, data: [["Promise", 1]] },
   ].map((line) => JSON.stringify(line)).join('\n');
   await assert.rejects(Effect.runPromise(History.parse(contents)), /cyclic stream chunks/);
+});
+
+test("history preserves epoch-zero friendships, rejects older future periods, and bounds shared devalue DAG traversal", async () => {
+  const epochZero = await parse(profile(400, [{ Friend: second, FriendDate: 0, UnfriendDate: 100 }], [{ ID: "c0", Commenter: second, Timestamp: 50, Message: "hi" }]));
+  const epochReport = History.view(epochZero);
+  assert.equal(epochReport.friends[0]?.status, "former");
+  assert.equal(epochReport.friends[0]?.durationSeconds, 100);
+  assert.deepEqual(epochReport.friends[0]?.conflicts, []);
+  assert.equal(epochReport.comments[0]?.friendAtComment, "yes");
+
+  const staleFuture = await parse(profile(100, [{ Friend: second, FriendDate: 150 }]));
+  const cleanClosed = await parse(profile(400, [{ Friend: second, FriendDate: 10, UnfriendDate: 50 }]));
+  const mergedReport = History.view({ sources: [...staleFuture.sources, ...cleanClosed.sources] });
+  assert.equal(mergedReport.friends[0]?.status, "unknown");
+  assert.equal(mergedReport.friends[0]?.durationSeconds, null);
+
+  const depth = 22;
+  const pool: (number[] | { steamID64: number; name: number; lastChecked: number; historic: number } | { friends: number } | string | number)[] = [];
+  for (let i = 0; i < depth; i++) pool.push([i + 1, i + 1]);
+  const leaf = pool.length;
+  pool.push({ steamID64: leaf + 1, name: leaf + 2, lastChecked: leaf + 3, historic: leaf + 4 }, seed, "SharedLeaf", 1700000000, { friends: leaf + 5 }, []);
+  const dagStream = JSON.stringify({ type: "data", nodes: [{ type: "data", data: pool }] });
+  const parsedDag = await Effect.runPromise(History.parse(dagStream));
+  assert.equal(parsedDag.sources[0]?.snapshots.length, 1);
+});
+
+test("pagination rejects oversized pages before counting and keeps partial deleted totals at least captured", async () => {
+  const Provider = await import("../src/history-provider.js");
+  const fixture = await historyFixture();
+  try {
+    fixture.replies.set("friends:0", JSON.stringify({ data: [{ Friend: second, FriendDate: 10 }, { Friend: third, FriendDate: 20 }], total: 1 }));
+    const oversized = await Effect.runPromise(Provider.fetchAccount(seed, fixture.session));
+    const friendsCov = oversized.sources[0]?.coverage.find((c) => c.section === "friends");
+    assert.equal(friendsCov?.captured, 0);
+    assert.equal(friendsCov?.total, 1);
+    assert.equal(friendsCov?.status, "unavailable");
+    assert.match(friendsCov?.error ?? "", /more rows than its declared page total/);
+  } finally { await fixture.close(); }
+
+  const deletedPartial: History.Record[] = [{ ID: "del-1", Commenter: second, Message: "gone", Timestamp: 50, IsDeleted: true }];
+  const profileWire = JSON.stringify({ type: "data", nodes: [null, null, { type: "data", data: [
+    { userdata: 1, user: 2 }, { steamID64: 3, name: 4, lastChecked: 5, totalHistoricCounts: 6 }, null, seed, "Alice", 1700000000,
+    { persona: 7, realName: 7, url: 7, pfp: 7, comments: 8, friends: 7 }, 0, 2,
+  ] }] });
+  const session: import("../src/history-provider.js").OpenSession = () => Effect.succeed({
+    request: (path: string) => Effect.sync(() => {
+      if (path.endsWith("/__data.json")) return { status: 200, contents: profileWire };
+      const url = new URL(path, "http://history.local");
+      if (url.searchParams.get("type") === "4" && url.searchParams.get("commentFilter") === "deleted") {
+        if (url.searchParams.get("offset") === "0") return { status: 200, contents: JSON.stringify({ data: deletedPartial, total: 2 }) };
+        return { status: 403, contents: "blocked" };
+      }
+      return { status: 200, contents: JSON.stringify({ data: [], total: 0 }) };
+    }),
+  });
+  const partialBundle = await Effect.runPromise(Provider.fetchAccount(seed, session));
+  const commentsCov = partialBundle.sources[0]?.coverage.find((c) => c.section === "comments");
+  assert.equal(commentsCov?.captured, 1);
+  assert.ok(commentsCov?.total !== null && commentsCov.total >= commentsCov.captured);
+  assert.equal(commentsCov?.status, "partial");
+});
+
+test("concurrent refresh:true does not coalesce onto an in-flight refresh:false cache lookup", async () => {
+  const fixture = await historyFixture();
+  const root = await mkdtemp(join(tmpdir(), "vapora-refresh-race-"));
+  const runtime = ManagedRuntime.make(Storage.layer(root));
+  const cachedReport = History.view(await parse(profile(100, [{ Friend: second, FriendDate: 10 }], [{ ID: "cached", Commenter: second, Message: "old", Timestamp: 20 }])));
+  await runtime.runPromise(Effect.gen(function* () { yield* (yield* Storage.Service).saveHistory(cachedReport); }));
+  const app = await Server.start({ root, key: "", port: 0, historySession: fixture.session });
+  const post = (body: History.Record) => fetch(`${app.origin}/api/history/account`, {
+    method: "POST",
+    headers: { origin: app.origin, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  try {
+    const before = fixture.requests();
+    const [cachedRes, refreshRes] = await Promise.all([
+      post({ id: seed, refresh: false }),
+      post({ id: seed, refresh: true }),
+    ]);
+    assert.equal(cachedRes.status, 200);
+    assert.equal(refreshRes.status, 200);
+    assert.ok(fixture.requests() > before, "refresh:true must invoke the provider even alongside refresh:false");
+  } finally { await app.close(); await runtime.dispose(); await fixture.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("history browser helper rejects empty error strings and closes session on malformed stdout", async () => {
+  const HistoryBrowser = await import("../src/history-browser.js");
+  const root = await mkdtemp(join(tmpdir(), "vapora-hb-proto-"));
+  const helperScript = join(root, "helper.mjs");
+  const nodeBin = join(root, process.platform === "win32" ? "node-helper.exe" : "node-helper");
+  await writeFile(helperScript, [
+    'import { createInterface } from "node:readline";',
+    'process.stdout.write(JSON.stringify({ id: 0, ready: true }) + "\\n");',
+    'const rl = createInterface({ input: process.stdin });',
+    'rl.on("line", (line) => {',
+    '  const msg = JSON.parse(line);',
+    '  if (msg.command === "close") { rl.close(); process.exit(0); }',
+    '  if (msg.path === "/empty-err") { process.stdout.write(JSON.stringify({ id: msg.id, error: "", status: 200, contents: "ok" }) + "\\n"); return; }',
+    '  if (msg.path === "/corrupt") { process.stdout.write("not-json\\n"); return; }',
+    '  process.stdout.write(JSON.stringify({ id: msg.id, status: 200, contents: "ok" }) + "\\n");',
+    '});',
+  ].join("\n"), "utf8");
+  if (process.platform === "win32") await copyFile(process.execPath, nodeBin);
+  else await symlink(process.execPath, nodeBin);
+  await writeFile(join(root, "runtime.json"), JSON.stringify({
+    browser: "helper.mjs",
+    helper: process.platform === "win32" ? "node-helper.exe" : "node-helper",
+    platform: process.platform,
+    arch: process.arch,
+  }), "utf8");
+  try {
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const session = yield* HistoryBrowser.open(root, "http://history.local")(seed);
+      const emptyErr = yield* session.request("/empty-err").pipe(Effect.result);
+      assert.equal(emptyErr._tag, "Failure");
+      const badLine = yield* session.request("/corrupt").pipe(Effect.result);
+      assert.equal(badLine._tag, "Failure");
+      const afterBad = yield* session.request("/ok").pipe(Effect.result);
+      assert.equal(afterBad._tag, "Failure");
+    })));
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

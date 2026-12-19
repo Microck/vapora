@@ -4,6 +4,7 @@ import { Effect, Schema } from "effect";
 import { defaults, Settings } from "../src/model.js";
 import * as Identifiers from "../src/ids.js";
 import * as Analysis from "../src/analysis.js";
+import * as Scoring from "../src/scoring.js";
 import * as History from "../src/history.js";
 import * as Obsidian from "../src/obsidian.js";
 import { player, scan, seed, second, third, fourth, fifth } from "./fixtures.js";
@@ -76,6 +77,21 @@ test("private signals remain unknown and group edges do not change centrality", 
 test("CSV preserves names and newlines while blocking spreadsheet formulas", () => {
   assert.equal(Analysis.csv([["Id", "Label"], [seed, 'Alice, "A"\nB'], [second, '=HYPERLINK("https://bad")'], [third, -1]]),
     `Id,Label\r\n${seed},"Alice, ""A""\nB"\r\n${second},"'=HYPERLINK(""https://bad"")"\r\n${third},-1\r\n`);
+  assert.equal(Analysis.csv([["\t+0", "\r+1", "\n-1", " -1", "+1", "-2+3", "-3.5"]]),
+    `'\t+0,"'\r+1","'\n-1",' -1,'+1,'-2+3,-3.5\r\n`);
+});
+test("location scoring separates null vs empty state and slash delimiters independently of order", () => {
+  const settings = { locationAggregation: "sum" as const, locationBaseline: 1 };
+  const rows = [
+    { country: "US", state: null, city: 1, count: 2 },
+    { country: "US", state: "", city: 1, count: 3 },
+    { country: "A/B", state: "", city: 1, count: 4 },
+    { country: "A", state: "B", city: 1, count: 4 },
+  ];
+  const forward = Scoring.locations(rows, settings);
+  const reverse = Scoring.locations([...rows].reverse(), settings);
+  assert.equal(forward.length, 4);
+  assert.deepEqual(forward, reverse);
 });
 test("history merges overlapping periods and selects the latest NDJSON snapshot", async () => {
   const profile = {

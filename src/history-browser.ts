@@ -35,39 +35,52 @@ async function connect(id: SteamId, root: string, origin: string, sandbox: strin
   const child = spawn(helper, [browser, profile, id, origin, sandbox], { env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, detached: process.platform !== "win32" });
   const pending = new Map<number, { resolve: (reply: Reply) => void; reject: (error: InputError) => void }>();
   const lines = createInterface({ input: child.stdout });
-  let sequence = 0; let stopped = false;
+  let sequence = 0; let stopped = false; let closing: Promise<void> | null = null;
   const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
   const fail = (message: string) => {
     for (const waiter of pending.values()) waiter.reject(new InputError({ message }));
     pending.clear();
+  };
+  const close = () => {
+    if (closing) return closing;
+    stopped = true;
+    closing = (async () => {
+      child.stdin.end(JSON.stringify({ command: "close" }) + "\n");
+      const timer = setTimeout(() => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        // Only this helper's process tree is owned here, including its Chromium children.
+        if (process.platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+        else if (child.pid) { try { process.kill(-child.pid, "SIGTERM"); } catch (error) { if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error; } }
+      }, 3000);
+      await exited; clearTimeout(timer); lines.close();
+      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    })();
+    return closing;
   };
   child.once("error", () => fail("The history helper could not start. Rebuild or reinstall Vapora."));
   child.stdin.on("error", () => fail("The history browser closed before collection finished. Retry to open another session."));
   child.once("exit", () => fail("The history browser closed before collection finished. Retry to open another session."));
   lines.on("line", (line) => {
     const decoded = Schema.decodeUnknownResult(Schema.fromJsonString(Reply))(line);
-    if (decoded._tag === "Failure") { fail("The history helper returned an invalid response. Rebuild or reinstall Vapora."); return; }
+    if (decoded._tag === "Failure") {
+      fail("The history helper returned an invalid response. Rebuild or reinstall Vapora.");
+      // Poison and terminate the helper so later requests cannot reuse a desynchronized session.
+      void close().catch(() => {});
+      return;
+    }
     const reply = decoded.success; const waiter = pending.get(reply.id);
     if (!waiter) return;
     pending.delete(reply.id);
-    if (reply.error) waiter.reject(new InputError({ message: reply.error })); else waiter.resolve(reply);
+    if (reply.error !== undefined) {
+      waiter.reject(new InputError({ message: reply.error || "The history helper reported an error. Retry or import a saved capture." }));
+    } else {
+      waiter.resolve(reply);
+    }
   });
   const receive = (id: number, timeout: number) => new Promise<Reply>((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new InputError({ message: "History timed out. Retry or import a saved capture." })); }, timeout);
     pending.set(id, { resolve: (reply) => { clearTimeout(timer); resolve(reply); }, reject: (error) => { clearTimeout(timer); reject(error); } });
   });
-  const close = async () => {
-    if (stopped) return; stopped = true;
-    child.stdin.end(JSON.stringify({ command: "close" }) + "\n");
-    const timer = setTimeout(() => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
-      // Only this helper's process tree is owned here, including its Chromium children.
-      if (process.platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
-      else if (child.pid) { try { process.kill(-child.pid, "SIGTERM"); } catch (error) { if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error; } }
-    }, 3000);
-    await exited; clearTimeout(timer); lines.close();
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  };
   const request = Effect.fn("History.browserRequest")((path: string) => Effect.tryPromise({
     try: async () => {
       if (stopped || child.exitCode !== null || child.signalCode !== null) throw new InputError({ message: "The history browser is closed. Retry to open it again." });

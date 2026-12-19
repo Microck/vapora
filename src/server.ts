@@ -82,11 +82,14 @@ export async function start(options: Options) {
   const browserGate = await Effect.runPromise(Semaphore.make(1));
   const historyCancellation = new Set<() => Promise<void>>();
   let closing = false;
-  const saveHistory = (bundle: History.Bundle) => runtime.runPromise(historyGate.withPermit(Effect.gen(function* () {
+  const saveHistory = (bundle: History.Bundle, replaceInvalid = false) => runtime.runPromise(historyGate.withPermit(Effect.gen(function* () {
     const store = yield* Storage.Service;
     const id = bundle.sources[0]?.snapshots[0]?.steamID64;
     if (!id) return yield* Effect.fail(new InputError({ message: "No account found in history." }));
-    const previous = yield* store.accountHistory(id);
+    // Explicit imports can replace a schema-corrupt account cache; wrong-account and I/O errors still reject.
+    const previous = yield* store.accountHistory(id).pipe(
+      Effect.catchIf((error) => replaceInvalid && error.code === "INVALID_ACCOUNT_HISTORY", () => Effect.succeed(null)),
+    );
     const report = History.view(History.merge(previous ?? { sources: [] }, bundle));
     yield* store.saveHistory(report);
     return report;
@@ -101,9 +104,11 @@ export async function start(options: Options) {
   };
   const accountHistory = async (id: SteamId, refresh: boolean): Promise<History.HistoryState> => {
     const running = historyRequests.get(id); if (running) return running;
+    // Resolve cached reads before entering historyRequests so a concurrent refresh never coalesces onto a cache hit.
+    const saved = await storedAccountHistory(id);
+    if (!refresh && (saved.report || historyErrors.has(id))) return saved;
+    const existing = historyRequests.get(id); if (existing) return existing;
     const collect = async (): Promise<History.HistoryState> => {
-      const saved = await storedAccountHistory(id);
-      if (!refresh && (saved.report || historyErrors.has(id))) return saved;
       if (closing) throw new InputError({ message: "Vapora is closing. Retry after reopening it." });
       const fiber = runtime.runFork(browserGate.withPermit(HistoryProvider.fetchAccount(id,
         options.historySession ?? HistoryBrowser.open(options.historyRuntime, options.historyBaseUrl))));
@@ -326,7 +331,7 @@ export async function start(options: Options) {
       const scan = payload.runId ? await runtime.runPromise(Effect.gen(function* () { return yield* (yield* Storage.Service).read(payload.runId ?? ""); })) : null;
       const account = bundle.sources[0]?.snapshots[0]?.steamID64;
       if (scan && scan.seed !== account) throw new InputError({ message: "This history belongs to another account. Import separately or open a matching run." });
-      const saved = await saveHistory(bundle);
+      const saved = await saveHistory(bundle, true);
       // The import owns current state; older completions cannot replace its error or request ownership.
       historyRequests.delete(saved.profile.steamID64); historyErrors.delete(saved.profile.steamID64);
       const report = scan ? await runtime.runPromise(attachedHistory(scan.id)) : saved;
