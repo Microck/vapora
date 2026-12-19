@@ -6,7 +6,7 @@ Core CI still runs on every push and pull request, including website changes bec
 
 ## release candidate
 
-The candidate is **2.2.6**, with [release notes](releases/2.2.6.md). It fixes settings races, incomplete Steam coverage, history export/import and packaged history startup. **2.2.5** remains the published release until this candidate passes review and native package checks. **2.2.1** was withdrawn; its tag remains fixed. Do not reuse either tag.
+The candidate is **2.2.7**, with [release notes](releases/2.2.7.md). It fixes scoring, CSV formula guard, history analysis/concurrency/helper recovery, scanner resume/cancellation, and storage recovery bugs, and ships the overhauled documentation site along with the unreleased 2.2.6 QA fixes. **2.2.5** remains the published release until this candidate passes review and native package checks. **2.2.1** was withdrawn and **2.2.6** was tagged without a published release; their tags remain fixed. Do not reuse any existing tag.
 
 Use the existing tag convention without a `v` prefix. Desktop installers start at `2.0.1`; `2.0.0` contains source archives only, and `1.0.2` contains the legacy Python executable. Publish only after authorization, resolved review findings and green CI on the pinned main commit.
 
@@ -29,8 +29,8 @@ Use the existing tag convention without a `v` prefix. Desktop installers start a
 5. Confirm that the intended tag does not already exist locally or remotely. Never move an existing release tag.
 
    ```sh
-   git tag --list 2.2.6
-   git ls-remote --tags origin refs/tags/2.2.6
+   git tag --list 2.2.7
+   git ls-remote --tags origin refs/tags/2.2.7
    gh release list --repo Microck/vapora
    ```
 
@@ -45,8 +45,8 @@ For a committed candidate, create an archive from its exact commit:
 ```sh
 VAPORA_RELEASE_COMMIT=REPLACE_WITH_REVIEWED_MAIN_COMMIT
 
-git archive --format=tar.gz --prefix=vapora-2.2.6/ \
-  --output=/tmp/vapora-2.2.6-source.tar.gz "$VAPORA_RELEASE_COMMIT"
+git archive --format=tar.gz --prefix=vapora-2.2.7/ \
+  --output=/tmp/vapora-2.2.7-source.tar.gz "$VAPORA_RELEASE_COMMIT"
 ```
 
 Extract it into a fresh directory and run:
@@ -83,21 +83,21 @@ Proceed only after explicit approval of the tag and notes, all findings are reso
 4. Create an annotated tag at the pinned commit. Git is used here because Jujutsu does not create annotated tags:
 
    ```sh
-   git -c user.name=Microck -c user.email=contact@micr.dev tag -a 2.2.6 \
-     "$VAPORA_RELEASE_COMMIT" -F docs/releases/2.2.6.md
-   git push origin refs/tags/2.2.6
+   git -c user.name=Microck -c user.email=contact@micr.dev tag -a 2.2.7 \
+     "$VAPORA_RELEASE_COMMIT" -F docs/releases/2.2.7.md
+   git push origin refs/tags/2.2.7
    ```
 
 5. Wait for core CI and Desktop packages CI triggered by the new tag to pass on the pinned commit. Download that tag run's verified artifacts into `/tmp/vapora-desktop-downloads`. Compute `SHA256SUMS.txt` from the exact EXE, AppImage and DMG bytes, using their basenames. Confirm there are four tested downloads: Windows x64 installer and portable EXEs, Linux x64 AppImage, and macOS ARM64 DMG. Publish a normal GitHub release with those files attached from the start:
 
    ```sh
-   gh release create 2.2.6 \
+   gh release create 2.2.7 \
      /tmp/vapora-desktop-downloads/*/*.exe \
      /tmp/vapora-desktop-downloads/*/*.AppImage \
      /tmp/vapora-desktop-downloads/*/*.dmg \
      /tmp/vapora-desktop-downloads/SHA256SUMS.txt \
      --repo Microck/vapora --verify-tag \
-     --title 'vapora 2.2.6' --notes-file docs/releases/2.2.6.md --latest
+     --title 'vapora 2.2.7' --notes-file docs/releases/2.2.7.md --latest
    ```
 
 6. GitHub also provides the source ZIP and tar.gz. Do not publish an empty source-only release while waiting for desktop builds. Do not attach the legacy executable, replace existing public assets with `--clobber`, publish to npm or mark the release as a prerelease.
@@ -107,9 +107,9 @@ Proceed only after explicit approval of the tag and notes, all findings are reso
 1. Confirm the release is published, not a draft, and points to the intended tag:
 
    ```sh
-   gh release view 2.2.6 --repo Microck/vapora \
+   gh release view 2.2.7 --repo Microck/vapora \
      --json url,tagName,isDraft,isPrerelease,publishedAt,assets
-   git ls-remote --tags origin refs/tags/2.2.6 'refs/tags/2.2.6^{}'
+   git ls-remote --tags origin refs/tags/2.2.7 'refs/tags/2.2.7^{}'
    ```
 
 2. Verify the annotated tag's peeled commit equals `VAPORA_RELEASE_COMMIT`.

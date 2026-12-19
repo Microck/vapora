@@ -1,6 +1,6 @@
 # vapora docs
 
-Fumadocs + Next.js static documentation site for Vapora 2.2.6.
+Fumadocs + Next.js static documentation site for Vapora 2.2.7.
 
 ```sh
 npm ci
