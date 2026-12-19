@@ -5,7 +5,7 @@ import { Context, Effect, Layer, Schedule, Schema, Semaphore } from "effect";
 import { InputError, Scan, Settings, StorageError, RunId, SteamId } from "./model.js";
 
 import type { Artifact } from "./model.js";
-import { HistoryReport } from "./history.js";
+import { HistoryReport, HistoryReportData } from "./history.js";
 export { artifacts } from "./model.js";
 const ProfileName = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/));
 function filesystemHint(code: string): string {
@@ -111,11 +111,18 @@ export const layer = (directory = process.cwd()) => Layer.effect(Service, Effect
         throw error;
       }));
       if (contents === null) return null;
-      const report = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(HistoryReport))(contents).pipe(
+      const parsed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(HistoryReportData))(contents).pipe(
         Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly.", code: "INVALID_ACCOUNT_HISTORY" })),
       );
-      if (report.profile.steamID64 !== id) return yield* Effect.fail(new StorageError({ message: "Cached history belongs to another Steam account. Inspect its original captures before replacing it." }));
-      return report;
+      if (parsed.profile.steamID64 !== id) {
+        return yield* Effect.fail(new StorageError({ message: "Cached history belongs to another Steam account. Inspect its original captures before replacing it." }));
+      }
+      if (!parsed.sources.every((source) => source.snapshots.every((snapshot) => snapshot.steamID64 === id))) {
+        return yield* Effect.fail(new StorageError({ message: "Saved account history is invalid because retained captures belong to another Steam account. Inspect its original captures before replacing it." }));
+      }
+      return yield* Schema.decodeUnknownEffect(HistoryReport)(parsed).pipe(
+        Effect.mapError(() => new StorageError({ message: "Saved account history is invalid. Import a valid capture explicitly.", code: "INVALID_ACCOUNT_HISTORY" })),
+      );
     }),
     create: Effect.fn("Storage.create")(function* (scan: Scan) {
       const dir = join(output, scan.id);

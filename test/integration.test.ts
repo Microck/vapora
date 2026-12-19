@@ -769,5 +769,20 @@ test("explicit server and CLI history imports recover from a corrupt account his
     await execute(process.execPath, [cli, "history", inputPath, "--root", root]);
     const restored = Schema.decodeUnknownSync(Schema.fromJsonString(History.HistoryReport))(await readFile(cachePath, "utf8"));
     assert.equal(restored.profile.name, "Recovered");
+
+    // Mixed-account cache (profile belongs to seed, but retained sources include another account) must reject and stay intact.
+    const foreign = History.view(await Effect.runPromise(History.parse(JSON.stringify({ steamID64: second, historic: {} }))));
+    const mixedCache = JSON.stringify({ ...restored, sources: [...restored.sources, ...foreign.sources] });
+    await writeFile(cachePath, mixedCache, "utf8");
+    const mixedHttp = await fetch(`${app.origin}/api/history`, {
+      method: "POST",
+      headers: { origin: app.origin, "content-type": "application/json" },
+      body: JSON.stringify({ contents: validCapture }),
+    });
+    assert.equal(mixedHttp.status, 400);
+    assert.match(await mixedHttp.text(), /retained captures belong to another Steam account/);
+    assert.equal(await readFile(cachePath, "utf8"), mixedCache);
+    await assert.rejects(execute(process.execPath, [cli, "history", inputPath, "--root", root]), /retained captures belong to another Steam account/);
+    assert.equal(await readFile(cachePath, "utf8"), mixedCache);
   } finally { await app.close(); await rm(root, { recursive: true, force: true }); }
 });
