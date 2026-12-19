@@ -1,37 +1,51 @@
 ---
 title: "Steam API key"
-description: "Set a session key or remember it securely on desktop."
+description: "Configure a session key, desktop OS-encrypted storage, or CLI environment credentials."
 ---
 
-Get a key from [Steam's API key page](https://steamcommunity.com/dev/apikey). Follow Steam's requirements; Vapora does not issue keys.
+Request a personal key from [Steam's API key page](https://steamcommunity.com/dev/apikey). Vapora does not issue or store keys remotely.
 
-## Desktop or browser
+## Desktop or browser setup
 
-1. Open **Set API key** in the toolbar.
-2. Paste the key. On desktop, select **Remember API key** if you want secure storage.
-3. Save. Vapora checks the key with Steam, clears the input and continues the operation that requested it.
+Vapora validates every candidate key against Steam before replacing the active credential.
 
-A submitted key replaces the session key only after validation succeeds.
+<Steps>
+<Step>
 
-| Choice | Where the key lives |
+Select **Set API key** in the top toolbar.
+
+</Step>
+<Step>
+
+Paste your 32-character hexadecimal key. On desktop, select **Remember API key** to store it in OS-backed encryption.
+
+</Step>
+<Step>
+
+Save the dialog. Vapora verifies access, clears the input field, and resumes any pending action.
+
+</Step>
+</Steps>
+
+| Mode and option | Credential storage |
 | --- | --- |
-| Browser | Current session only |
-| Desktop, without Remember | Current session; any remembered copy is removed |
-| Desktop, with Remember | OS-encrypted `steam-key.enc` in the desktop data folder |
-| Forget saved key | Deletes the stored file; current session remains usable |
+| Browser | Memory for the current server session only |
+| Desktop without Remember | Current session only, removing any saved key file |
+| Desktop with Remember | OS-encrypted `steam-key.enc` inside the desktop data root |
+| **Forget saved key** | Deletes `steam-key.enc` while keeping the active session usable |
 
-**Remember API key** is available only with secure OS encryption. Linux's insecure `basic_text` backend disables it.
+<Callout type="warn" title="Machine-bound encryption">
+  **Remember API key** requires secure OS encryption and is unavailable on Linux's `basic_text` backend. Re-enter the key after moving a portable install to another machine.
+</Callout>
 
-Remembered keys belong to the OS account and machine that encrypted them. Enter the key again after moving a portable install to another machine.
+## CLI and startup credentials
 
-## CLI
-
-Set `STEAM_API_KEY` in your shell:
+Export `STEAM_API_KEY` in your shell before running `scan`, `estimate`, or `resume`.
 
 <Tabs items={['Bash / Zsh', 'PowerShell']}>
 <Tab value="Bash / Zsh">
 
-```sh title="Bash / Zsh"
+```bash title="Bash / Zsh"
 export STEAM_API_KEY='YOUR_KEY'
 npm start -- estimate 'https://steamcommunity.com/id/example' --depth 1
 ```
@@ -47,15 +61,19 @@ npm start -- estimate 'https://steamcommunity.com/id/example' --depth 1
 </Tab>
 </Tabs>
 
-Or copy `.env.example` to `.env` and fill in the key. `npm start` loads that file when present. An environment key takes precedence at desktop startup.
+Alternatively, copy `.env.example` to `.env` and add `STEAM_API_KEY=YOUR_KEY`. Both `npm start` and desktop startup load `.env` when present.
 
-Keep `.env` private. Keys stay on the local server and never appear in reports or exports.
+An environment `STEAM_API_KEY` takes precedence over `steam-key.enc` at desktop startup. Keep `.env` private and out of bug reports.
+
+Keys stay on the local server and never appear in browser API responses, reports, or exports.
 
 ## Operations without a key
 
-- Browse saved runs.
-- Rerank observations or rebuild exports offline.
-- Manage settings profiles.
-- Import local history.
+These operations read local files only and need no Steam credential:
 
-See [CLI reference](/docs/reference/cli) for command requirements.
+- Browse saved runs and open reports.
+- Rerank observations with **Save ranking** or rebuild files with `analyze`.
+- Save and load settings profiles.
+- Import local history captures or export an Obsidian vault.
+
+See the [CLI reference](/docs/reference/cli) for per-command credential requirements.

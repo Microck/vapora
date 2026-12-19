@@ -1,71 +1,125 @@
 @import 'tailwindcss';
-@import 'fumadocs-ui/css/lib/default-colors.css';
+@import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
-/* Match the original Steam olive palette in ui/style.css. */
-:root, .dark {
-  color-scheme: dark;
-  --color-fd-background: #3e4637;
-  --color-fd-foreground: #d8ded3;
-  --color-fd-muted: #4c5844;
-  --color-fd-muted-foreground: #c6d0bb;
-  --color-fd-popover: #4c5844;
-  --color-fd-popover-foreground: #d8ded3;
-  --color-fd-card: #3e4637;
-  --color-fd-card-foreground: #d8ded3;
-  --color-fd-border: #5d6a53;
-  --color-fd-primary: #d8cc75;
-  --color-fd-primary-foreground: #282e22;
-  --color-fd-secondary: #4c5844;
-  --color-fd-secondary-foreground: #d8ded3;
-  --color-fd-accent: #5a6a50;
-  --color-fd-accent-foreground: #d8ded3;
-  --color-fd-ring: #d8cc75;
-  --color-fd-info: #d8cc75;
+@font-face {
+  font-family: 'MotivaSans';
+  src: url('/fonts/motiva-sans-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MotivaSans';
+  src: url('/fonts/motiva-sans-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MotivaSans';
+  src: url('/fonts/motiva-sans-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Vapora dual-mode OKLCH palette rooted in the classic Steam olive and maize system. */
+@theme {
+  --font-sans: 'MotivaSans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --color-fd-background: oklch(0.985 0.006 126);
+  --color-fd-foreground: oklch(0.2 0.02 128);
+  --color-fd-muted: oklch(0.942 0.011 126);
+  --color-fd-muted-foreground: oklch(0.43 0.024 128);
+  --color-fd-popover: oklch(0.992 0.004 126);
+  --color-fd-popover-foreground: oklch(0.2 0.02 128);
+  --color-fd-card: oklch(0.962 0.008 126);
+  --color-fd-card-foreground: oklch(0.2 0.02 128);
+  --color-fd-border: oklch(0.855 0.016 126);
+  --color-fd-primary: oklch(0.425 0.095 134);
+  --color-fd-primary-foreground: oklch(0.985 0.006 126);
+  --color-fd-secondary: oklch(0.928 0.014 126);
+  --color-fd-secondary-foreground: oklch(0.2 0.02 128);
+  --color-fd-accent: oklch(0.905 0.022 126);
+  --color-fd-accent-foreground: oklch(0.19 0.022 128);
+  --color-fd-ring: oklch(0.46 0.098 134);
+  --color-fd-overlay: oklch(0.18 0.015 128 / 0.25);
+}
+
+.dark {
+  --color-fd-background: oklch(0.205 0.019 128);
+  --color-fd-foreground: oklch(0.925 0.012 124);
+  --color-fd-muted: oklch(0.26 0.024 128);
+  --color-fd-muted-foreground: oklch(0.78 0.02 124);
+  --color-fd-popover: oklch(0.255 0.023 128);
+  --color-fd-popover-foreground: oklch(0.935 0.011 124);
+  --color-fd-card: oklch(0.24 0.022 128);
+  --color-fd-card-foreground: oklch(0.935 0.011 124);
+  --color-fd-border: oklch(0.35 0.026 128);
+  --color-fd-primary: oklch(0.845 0.105 98);
+  --color-fd-primary-foreground: oklch(0.195 0.022 128);
+  --color-fd-secondary: oklch(0.285 0.025 128);
+  --color-fd-secondary-foreground: oklch(0.935 0.011 124);
+  --color-fd-accent: oklch(0.315 0.03 128);
+  --color-fd-accent-foreground: oklch(0.95 0.01 124);
+  --color-fd-ring: oklch(0.845 0.105 98);
+  --color-fd-overlay: oklch(0.1 0.01 128 / 0.55);
+}
+
+.dark #nd-sidebar {
+  --color-fd-muted: oklch(0.24 0.022 128);
+  --color-fd-secondary: oklch(0.285 0.025 128);
+  --color-fd-muted-foreground: oklch(0.78 0.02 124);
+}
+
+@theme static {
+  --color-fd-info: oklch(0.6 0.145 236);
+  --color-fd-warning: oklch(0.7 0.165 66);
+  --color-fd-error: oklch(0.6 0.205 25);
+  --color-fd-success: oklch(0.64 0.16 156);
+  --color-fd-idea: oklch(0.63 0.175 292);
+}
+
+:root {
   --fd-layout-width: 1400px;
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
-  --radius-2xl: 0;
 }
 
-body { font-family: Tahoma, Arial, sans-serif; }
-:focus-visible { outline: 2px solid var(--color-fd-ring); outline-offset: 2px; }
-::selection { background: #746b30; color: #fff; }
-a:hover { color: var(--color-fd-primary); }
-.wordmark { display: inline-flex; gap: 8px; align-items: center; font-size: 19px; font-weight: 700; }
-.wordmark img { width: 20px; height: 20px; }
-.edit-link { display: inline-block; margin-top: 2rem; font-size: 12px; color: var(--color-fd-muted-foreground); }
-
-.dark #nd-sidebar, #nd-subnav { background: var(--color-fd-muted); }
-#nd-sidebar a[data-active='true'] { background: var(--color-fd-background); color: var(--color-fd-primary); }
-#nd-sidebar button, [role='dialog'] { border-radius: 0; }
-.prose { font-size: 15px; line-height: 1.65; }
-.prose h2 { font-size: 21px; line-height: 1.35; }
-.prose h3 { font-size: 17px; line-height: 1.4; }
-.prose :not(pre) > code { border-radius: 0; }
-.prose th { background: var(--color-fd-muted); }
-.prose th, .prose td { padding: 10px 12px; }
-.prose img { border: 1px solid; border-color: #808080 #282e22 #282e22 #808080; border-radius: 0; }
-.shiki { background: #282e22; border-color: #282e22 #808080 #808080 #282e22; box-shadow: none; }
-/* A terminal-style monochrome block keeps code inside the Steam palette. */
-.dark .shiki:not(.not-fumadocs-codeblock *) code span { color: var(--color-fd-foreground); }
-
-/* Tabs share the application's attached, square-edged control shape. */
-.prose [role='tablist'] { gap: 3px; padding: 6px 6px 0; border-bottom: 1px solid #808080; }
-.prose [role='tab'] {
-  padding: 6px 12px;
-  border: 1px solid;
-  border-color: #808080 #282e22 transparent #808080;
-  background: var(--color-fd-muted);
-  transition: none;
+body {
+  font-family: var(--font-sans);
 }
-.prose [role='tab'][data-state='active'] { background: var(--color-fd-background); color: var(--color-fd-primary); }
-.prose [role='tabpanel'] { border-radius: 0; }
 
-/* Fumadocs hides zoom controls by default; keep them keyboard accessible. */
-.dark [data-rmiz-btn-zoom], .dark [data-rmiz-btn-unzoom] {
+:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
+/* Pele SSR Mermaid diagrams follow active light and dark semantic tokens. */
+.pele {
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-bg: var(--color-fd-card);
+  --pele-fg: var(--color-fd-foreground);
+  --pele-muted: var(--color-fd-muted-foreground);
+  --pele-line: var(--color-fd-muted-foreground);
+  --pele-surface: var(--color-fd-background);
+  --pele-surface-alt: var(--color-fd-secondary);
+  --pele-border: var(--color-fd-border);
+  --pele-accent: var(--color-fd-primary);
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+}
+
+/* Keep image zoom controls keyboard-accessible in both themes. */
+[data-rmiz-btn-zoom],
+[data-rmiz-btn-unzoom] {
   display: block;
   position: absolute;
   right: 8px;
@@ -73,12 +127,27 @@ a:hover { color: var(--color-fd-primary); }
   cursor: pointer;
   padding: 6px;
   color: var(--color-fd-foreground);
-  background: var(--color-fd-muted);
+  background: var(--color-fd-card);
   border: 1px solid var(--color-fd-border);
+  border-radius: 0.375rem;
 }
-[data-rmiz-btn-zoom-icon], [data-rmiz-btn-unzoom-icon] { width: 16px; height: 16px; }
-[data-rmiz-btn-zoom]:not(:focus-visible) { opacity: 0; }
 
-@media(prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+[data-rmiz-btn-zoom-icon],
+[data-rmiz-btn-unzoom-icon] {
+  width: 16px;
+  height: 16px;
+}
+
+[data-rmiz-btn-zoom]:not(:focus-visible) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

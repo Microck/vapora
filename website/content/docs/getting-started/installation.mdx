@@ -1,20 +1,28 @@
 ---
 title: "Installation"
-description: "Desktop downloads, browser setup and the local CLI."
+description: "Install a standalone desktop download or build the browser app and CLI from source."
 ---
 
-## Desktop
+Choose a standalone desktop package for the fastest setup, or build from source to use the CLI.
 
-Download the matching asset from the [latest release](https://github.com/Microck/vapora/releases/latest). Desktop packages need no Node.js, Python or separately installed browser.
+## Desktop downloads
 
-| Platform | Asset | Launch |
+Desktop packages require no Node.js, Python, or separate browser installation. Download the matching archive from the [latest release](https://github.com/Microck/vapora/releases/latest).
+
+| Platform | Asset | Launch step |
 | --- | --- | --- |
-| Windows x64 | Installer EXE | Run the installer, then open Vapora |
-| Windows x64 | Portable EXE | Run from a writable folder; keep `Vapora-data` beside it |
-| Linux x64 | AppImage | Make executable, then launch in a graphical desktop |
+| Windows x64 | Installer EXE | Run the installer and open Vapora |
+| Windows x64 | Portable EXE | Run from a writable folder beside `Vapora-data` |
+| Linux x64 | AppImage | Mark executable and launch in a graphical desktop |
 | macOS Apple Silicon | DMG | Drag Vapora into Applications |
 
-Downloads are unsigned and not notarized. Compare the downloaded file's SHA-256 with the release's `SHA256SUMS.txt` before approving an OS warning.
+The Windows portable EXE unpacks into Windows `TEMP` and needs about 1 GB of free space there.
+
+<Callout type="warn" title="Verify unsigned downloads">
+  Desktop binaries are unsigned and not notarized. Compare your download against the release `SHA256SUMS.txt` before approving an OS warning.
+</Callout>
+
+Verify the checksum for your platform:
 
 <Tabs items={['Windows', 'Linux', 'macOS']}>
 <Tab value="Windows">
@@ -26,32 +34,37 @@ Get-FileHash .\vapora-2.2.6-win-x64.exe -Algorithm SHA256
 </Tab>
 <Tab value="Linux">
 
-```sh title="Terminal"
+```bash title="Terminal"
 sha256sum vapora-2.2.6-linux-x64.AppImage
 chmod +x vapora-2.2.6-linux-x64.AppImage
 ./vapora-2.2.6-linux-x64.AppImage
-# Without FUSE
-./vapora-2.2.6-linux-x64.AppImage --appimage-extract-and-run
 
+# Launch without FUSE
+./vapora-2.2.6-linux-x64.AppImage --appimage-extract-and-run
 ```
 
 </Tab>
 <Tab value="macOS">
 
-```sh title="Terminal"
+```bash title="Terminal"
 shasum -a 256 vapora-2.2.6-mac-arm64.dmg
 ```
 
 </Tab>
 </Tabs>
 
-Asset names above describe 2.2.6; use the filenames from your selected release.
+Asset names above describe 2.2.6; substitute the filenames from your selected release.
 
 ## Browser and CLI from source
 
-Install Node.js 24+ and Python 3.10+ for the one-time history runtime build.
+Install Node.js 24.8 or later. Install Python 3.10 or later to build the local history collector.
 
-```sh
+<Steps>
+<Step>
+
+### Clone and build
+
+```bash
 git clone https://github.com/Microck/vapora.git
 cd vapora
 npm ci
@@ -59,16 +72,34 @@ npm run build
 npm run build:history
 ```
 
+`npm ci` installs Electron. `npm run build:history` creates the frozen Pydoll helper and downloads its pinned Chromium binary.
 
+</Step>
+<Step>
 
-```sh
+### Start the interface or CLI
+
+To open the browser interface, start the loopback server:
+
+```bash
 npm start -- serve
 ```
 
-Open the printed loopback address, normally `http://127.0.0.1:3000`. Run `npm run desktop` for an Electron window from the same checkout. Run `npm start -- --help` for the CLI.
+```text title="Output"
+Vapora is ready at http://127.0.0.1:3000
+Press Ctrl+C to stop. Active scans save their checkpoint.
+```
 
-`npm ci` downloads Electron. `npm run build:history` builds the frozen Pydoll helper and downloads its pinned Chromium. Linux requires a graphical desktop and GTK/NSS libraries. Windows source installs need the matching Microsoft Visual C++ runtime: [x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) or [ARM64](https://aka.ms/vs/17/release/vc_redist.arm64.exe).
+To launch the Electron window from the same checkout, run `npm run desktop`. To inspect CLI commands, run `npm start -- --help`.
 
-## Next
+</Step>
+</Steps>
 
-[Set up your API key](/docs/getting-started/api-key), then [make a first scan](/docs/getting-started/first-scan). See [saved runs](/docs/guides/saved-runs) for data locations and portable moves.
+## Platform requirements for source checkouts
+
+- **Linux:** Requires a graphical desktop session with GTK and NSS system libraries.
+- **Windows:** Requires the matching Microsoft Visual C++ redistributable for [x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) or [ARM64](https://aka.ms/vs/17/release/vc_redist.arm64.exe).
+
+## Next steps
+
+Configure your [Steam API key](/docs/getting-started/api-key), then complete [your first scan](/docs/getting-started/first-scan). Review [saved runs](/docs/guides/saved-runs) for data locations.

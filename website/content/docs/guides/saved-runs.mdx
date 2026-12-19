@@ -1,42 +1,72 @@
 ---
 title: "Saved runs and local data"
-description: "Reopen, resume, back up and move your local work."
+description: "Locate data roots, reopen saved runs, move portable installs, and handle invalid checkpoints."
 ---
 
-## Data roots
+All three launch modes read and write the same directory layout. Use one process per data root at a time.
+
+## Data root locations
 
 | Launch mode | Default root | Override |
 | --- | --- | --- |
-| Browser / CLI | Current working directory | `--root DIRECTORY` |
-| Installed desktop | OS app-data directory under `Vapora` | `VAPORA_ROOT` |
+| Browser and CLI | Current working directory | `--root DIRECTORY` |
+| Installed desktop | OS app-data folder under `Vapora` | `VAPORA_ROOT` |
 | Windows portable | `Vapora-data` beside the EXE | `VAPORA_ROOT` |
 
-Use the same root to share runs between launches, with one process operating on a saved run at a time.
+## Directory layout
 
-| Path under the root | Contents |
-| --- | --- |
-| `outputs/<run-id>/` | Scan checkpoint, analysis, CSV exports, log and optional attached history |
-| `profiles/<name>.json` | Named settings profiles |
-| `history/<steamid>.json` | Cached account history captures |
-| `steam-key.enc` in desktop data | Optional OS-encrypted remembered key |
+<Files>
+  <Folder name="<data-root>" defaultOpen>
+    <Folder name="outputs" defaultOpen>
+      <Folder name="<run-id>" defaultOpen>
+        <File name="scan.json" />
+        <File name="analysis.json" />
+        <File name="probable-friends.csv" />
+        <File name="run.log" />
+        <File name="history.json" />
+        <Folder name="gephi">
+          <File name="nodes.csv" />
+          <File name="edges.csv" />
+        </Folder>
+      </Folder>
+    </Folder>
+    <Folder name="profiles">
+      <File name="<name>.json" />
+    </Folder>
+    <Folder name="history">
+      <File name="<steamid64>.json" />
+    </Folder>
+    <File name="steam-key.enc" />
+  </Folder>
+</Files>
 
-## Reopen a run
+`steam-key.enc` exists only on desktop when you enable **Remember API key**.
 
-Use the **Results** run list. The recent-avatar rail only preselects a scan target; it does not open a saved report or change settings. Selecting an account can load its history independently.
+## Reopen or resume a run
 
-```sh
+Select any saved run in the **Results** table to open its report. The recent-avatar rail preselects a scan target only and never opens a saved report.
+
+To inspect or resume runs from the terminal, pass the same `--root`:
+
+```bash
 npm start -- recent --root ./research
-npm start -- resume RUN_ID --root ./research
+npm start -- resume 20260401T120000Z-a1b2c3d4e5f6 --root ./research
 ```
 
-## Back up or move
+## Back up or move data
 
-Close Vapora before copying the data root to preserve a consistent set of files. For Windows portable, move the EXE and `Vapora-data` together. A remembered key is bound to its original OS account and machine; enter it again on the destination.
+Close Vapora before copying the data root so no checkpoint write is in flight.
 
-Current checkpoints require the restored settings and observation fields. Earlier local formats and legacy Python files are not migrated automatically; they remain untouched and are reported invalid. Start a fresh scan or explicitly save a new settings profile.
+For the Windows portable release, move the EXE and `Vapora-data` together. Re-enter your Steam API key on the destination machine because `steam-key.enc` is bound to the original OS user and host.
 
-Damaged optional history does not prevent a valid scan report opening. Vapora shows the history error and preserves the damaged file. History-dependent mutations still reject invalid data.
+<Callout type="warn" title="No legacy migration">
+  Vapora 2 validates its current `scan.json` schema strictly. Earlier local formats and legacy Python files remain untouched and are reported as invalid instead of being migrated.
+</Callout>
 
-## Rebuild reports
+## Damaged optional history
 
-Completed runs can rebuild exports from saved observations without contacting Steam. See [reranking](/docs/guides/ranking) and [exports](/docs/reference/exports).
+If a run's attached `history.json` or cached `history/<steamid64>.json` is damaged, Vapora still opens the valid scan report and displays a history error.
+
+The damaged file remains untouched for manual inspection. Operations that mutate history or rerank with attached history fail until you replace or remove the damaged file.
+
+See [reranking](/docs/guides/ranking) and [reports and exports](/docs/reference/exports) for offline export recovery.

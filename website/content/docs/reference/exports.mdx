@@ -1,54 +1,106 @@
 ---
 title: "Reports and exports"
-description: "Artifact paths, exact CSV headers and rebuild behavior."
+description: "Run output directory structure, exact CSV headers, JSON schema fields, and rebuild behavior."
 ---
 
 ![Exports view with fixture profiles](/screenshots/exports.png)
 
-```text
-outputs/<run-id>/
-  scan.json
-  analysis.json
-  probable-friends.csv
-  run.log
-  gephi/
-    nodes.csv
-    edges.csv
-  history.json          # when attached
-```
+## Output files
 
-`scan.json` holds settings, profile observations and the resume frontier. `analysis.json` holds metrics, rankings and coverage. `run.log` holds timestamped progress and diagnostic details.
+Every run stores artifacts under `outputs/<run-id>/`, where `<run-id>` matches `YYYYMMDDTHHMMSSZ-<12-hex>`.
 
-| CSV | Columns |
+<Files>
+  <Folder name="outputs/<run-id>" defaultOpen>
+    <File name="scan.json" />
+    <File name="analysis.json" />
+    <File name="probable-friends.csv" />
+    <File name="run.log" />
+    <File name="history.json" />
+    <Folder name="gephi" defaultOpen>
+      <File name="nodes.csv" />
+      <File name="edges.csv" />
+    </Folder>
+  </Folder>
+</Files>
+
+| Artifact | Contents |
 | --- | --- |
-| `gephi/nodes.csv` | `Id`, `Label`, `degree`, `betweenness`, `modularity_class`, `is_seed`, `is_hub`, `is_banned`, `vac_bans`, `is_public` |
-| `gephi/edges.csv` | `Source`, `Target`, `Kind` with `friend` or `group` |
-| `probable-friends.csv` | `candidate_steamid`, `name`, `score`, `evidence_score`, `undirected_mutual_count`, `incoming_mutual_count`, `authored_count_index`, `admitted`, `jaccard_with_seed`, `shared_groups`, `shared_games`, `friends_status` |
+| `scan.json` | Version-2 checkpoint containing settings, observed players, and resume queue |
+| `analysis.json` | Graph edges, node metrics, friend rankings, location signals, coverage, and warnings |
+| `probable-friends.csv` | Direct-friend ranking signals and combined scores |
+| `gephi/nodes.csv` | Admitted graph nodes and computed network metrics |
+| `gephi/edges.csv` | Undirected friendship edges and optional shared-group edges |
+| `run.log` | Timestamped progress messages and failure diagnostics |
+| `history.json` | Attached merged account history (present when history is attached) |
 
-CSV fields are quoted when needed, and formula-like text is escaped for spreadsheet imports. Steam IDs stay strings in JSON; set spreadsheet ID columns to text.
+## CSV column headers
 
+### `gephi/nodes.csv`
 
+| Column | Format | Notes |
+| --- | --- | --- |
+| `Id` | SteamID64 string | Import as text in spreadsheets and Gephi |
+| `Label` | String | Last observed Steam persona name |
+| `degree` | Integer | Connected friendship edges in the admitted graph |
+| `betweenness` | Number | Normalized unweighted shortest-path centrality |
+| `modularity_class` | Integer | Louvain community identifier |
+| `is_seed` | Boolean | `true` for the scan target |
+| `is_hub` | Boolean | `true` when betweenness is positive and meets **Hub cutoff** |
+| `is_banned` | Boolean or empty | Observed VAC, game, or community ban; empty when unknown |
+| `vac_bans` | Integer or empty | Observed VAC ban count; empty when unavailable or skipped |
+| `is_public` | Boolean or empty | Profile visibility; empty when pending or unavailable |
 
-## Interpretation and availability
+### `gephi/edges.csv`
 
-`Id`, `Source`, `Target` and candidate identifiers are SteamID64 strings. `modularity_class` maps to graph community; `is_hub` uses the configured betweenness percentile. `vac_bans` is an observed VAC count; unavailable ban observations are not confirmed clean records.
+| Column | Format | Notes |
+| --- | --- | --- |
+| `Source` | SteamID64 string | Lexicographically smaller endpoint ID |
+| `Target` | SteamID64 string | Lexicographically larger endpoint ID |
+| `Kind` | `friend` or `group` | Friendship edge vs shared-group co-membership |
 
-`admitted` distinguishes ranking candidates inside the graph cap. `incoming_mutual_count` differs from undirected mutuals; `score` and `evidence_score` currently contain the same bounded combined index. See [scoring](/docs/reference/scoring).
+### `probable-friends.csv`
 
-Optional `history.json` contains merged, reimportable history with original captures. [History format](/docs/reference/history-format) explains identity and date preservation.
+| Column | Format | Notes |
+| --- | --- | --- |
+| `candidate_steamid` | SteamID64 string | Direct friend of the target |
+| `name` | String | Observed name, or SteamID64 when outside the node cap |
+| `score` | Number or empty | Combined bounded index (`0..100`), empty when all weights are `0` |
+| `evidence_score` | Number or empty | Same combined bounded index as `score` |
+| `undirected_mutual_count` | Integer | Mutual direct friends observed from either direction |
+| `incoming_mutual_count` | Integer | Appearances in other direct friends' public lists |
+| `authored_count_index` | Number or empty | 2:2:1 count index `A(incoming_mutual_count)` |
+| `admitted` | Boolean | Whether this friend is inside the admitted graph cap |
+| `jaccard_with_seed` | Number or empty | Friend-list Jaccard similarity when both lists are public |
+| `shared_groups` | Integer or empty | Shared group count when both accounts expose public groups |
+| `shared_games` | Integer or empty | Shared game count when both accounts expose public libraries |
+| `friends_status` | Availability literal | `public`, `private`, `unavailable`, `skipped`, `pending`, or `disabled` |
 
-## Obsidian vault
+CSV exports use RFC 4180 quoting and prefix a leading apostrophe before non-numeric cells starting with `=`, `+`, `@`, or `-` to block spreadsheet formula injection.
 
-Download **Obsidian vault (.zip)** from **Exports**. Extract it and open the folder as a vault, or copy the notes into an existing vault. No plugin is required.
+## Top-level `analysis.json` schema
 
-- `Vapora.md` records the target, run status, coverage and limits.
-- `Profiles/<SteamID64>.md` stores profile properties and observed friendship links. Names appear as aliases, so renaming a person does not break the links.
-- `History.md`, when available, keeps dated friendship and comment observations. Shared-group links stay separate from friendships.
+<TypeTable
+  type={{
+    runId: { type: 'string', description: 'Run identifier matching YYYYMMDDTHHMMSSZ-<12-hex>.' },
+    seed: { type: 'SteamId', description: '17-digit SteamID64 of the target account.' },
+    edges: { type: 'Edge[]', description: 'Sorted undirected friend and optional shared-group edges.' },
+    metrics: { type: 'Metric[]', description: 'Degree, betweenness, Louvain community, and hub flag per admitted node.' },
+    friends: { type: 'FriendRank[]', description: 'Ranked direct friends, including candidates outside the node cap.' },
+    locations: { type: 'LocationSignal[]', description: 'Per-city support strings (exact decimal integers), share, and location index.' },
+    locationCoverage: { type: 'LocationCoverage', description: 'Reference size, located count, missing location count, and uncollected count.' },
+    coverage: { type: 'Coverage', description: 'Admitted node count, friend-list availability breakdown, direct friend counts, and truncation flag.' },
+    warnings: { type: 'string[]', description: 'Explicit caveats covering heuristics, truncation, skipped profiles, and missing observations.' },
+  }}
+/>
 
-Unknown observations stay unknown. Exporting reads the saved run, leaves its checkpoint unchanged and makes no Steam requests.
+## Obsidian vault export
 
-## Rebuild
+Download **Obsidian vault (.zip)** from **Exports** or **Export to Obsidian** in **Results**. The archive contains `Vapora.md`, `Profiles/<SteamID64>.md`, and optional `History.md`.
 
-**Exports → Rebuild exports** regenerates reports/CSV for a completed run offline, retaining checkpoint bytes and attached history. `npm start -- analyze RUN_ID` rebuilds from saved observations. No API key is needed. Incomplete runs and concurrent operations reject export rebuilding.
+See the [Obsidian vault guide](/docs/guides/obsidian) for frontmatter fields and note structure.
 
-The browser download surface only exposes known run artifacts. Desktop **Open output folder** opens the selected run or outputs root.
+## Rebuild and download rules
+
+Select **Exports → Rebuild exports** or run `npm start -- analyze RUN_ID` to regenerate `analysis.json` and CSV files offline.
+
+Rebuilding preserves `scan.json` bytes and attached history, requires no Steam key, and rejects incomplete runs or concurrent operations. Browser downloads allowlist only the seven artifacts listed above.

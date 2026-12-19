@@ -1,0 +1,58 @@
+---
+title: "Export an Obsidian vault"
+description: "Generate a plugin-free Markdown vault of profiles, friendships, and dated history from any saved run."
+---
+
+Vapora generates a complete Obsidian vault ZIP offline from saved observations without querying Steam or modifying the checkpoint.
+
+## Export the vault
+
+<Steps>
+<Step>
+
+Open a saved run in **Results** so the report is visible.
+
+</Step>
+<Step>
+
+Select **Export to Obsidian** in the results action bar, or download **Obsidian vault (.zip)** from the **Exports** tab.
+
+</Step>
+<Step>
+
+Extract `vapora-<run-id>-obsidian.zip` into a folder and open it as an Obsidian vault, or copy its files into an existing vault.
+
+</Step>
+</Steps>
+
+No Obsidian community plugins are required. Closing the download cancels the background compression worker automatically.
+
+## Vault structure
+
+<Files>
+  <Folder name="vapora-<run-id>-obsidian" defaultOpen>
+    <File name="Vapora.md" />
+    <File name="History.md" />
+    <Folder name="Profiles" defaultOpen>
+      <File name="76561198000000000.md" />
+      <File name="76561198000000001.md" />
+    </Folder>
+  </Folder>
+</Files>
+
+| Note | Contents |
+| --- | --- |
+| `Vapora.md` | Target link, run ID, collection timestamp, coverage counts, warnings, and profile index |
+| `Profiles/<SteamID64>.md` | YAML properties, saved observations, friendship links, and optional shared-group links |
+| `History.md` | Included when history is attached; lists dated friendships and captured comments |
+
+## Note design and safety rules
+
+- **Stable filenames:** Notes use `Profiles/<SteamID64>.md` with persona names stored in YAML `aliases`, so name changes never break wiki-links.
+- **Preserved unknowns:** YAML frontmatter keeps `admitted`, `profile`, `friend_list`, `groups_status`, `games_status`, and `vac_bans` explicit.
+- **Escaped provider text:** Persona names and captured comments are escaped as plain content, never raw HTML or executable Markdown.
+- **Separated edges:** Shared-group links appear under their own heading instead of merging into observed friendships.
+
+Direct friends outside the node cap still link to the target note without inventing unobserved neighbor edges.
+
+See [reports and exports](/docs/reference/exports) for all remaining export formats.

@@ -1,52 +1,63 @@
 ---
 title: "Explore the network"
-description: "Communities, profile search, hubs and profile inspection."
+description: "Navigate communities, search profiles, inspect details, pin nodes, and export graph images."
 ---
 
-Open a saved run in **Results**, then select **Network** for a compact preview. Choose **Maximize view** to explore inside Vapora. **Restore view** returns to the preview without losing filters, selection or zoom. The graph is built only when opened.
+Open a saved run in **Results** and select the **Network** tab for a compact preview. Select **Maximize view** to expand the graph inside Vapora.
+
+Select **Restore view** or press `Escape` to return to the preview while preserving filters, selection, and camera zoom.
 
 ![Network explorer with fixture profiles](/screenshots/network.png)
 
 ## Find and inspect an account
 
-Search by name or Steam ID. Select an entry in the **Profiles** list or a graph node, then choose **Details**. Each node uses its saved profile picture; missing pictures use the local placeholder. The inspector shows its Steam link, avatar, collection depth, visibility, ban observations, signal availability, degree, betweenness, community and hub status. Missing ban data is different from confirmed ban records.
+Search the **Profiles** panel by persona name or SteamID64. Select any row or graph node, then select **Details**.
 
 ![Profile inspector with fixture data](/screenshots/inspector.png)
 
-## Read the graph
+Each **Details** window opens independently so you can compare multiple accounts side by side. Drag a title bar, or focus it and use arrow keys, to reposition the window.
 
-| Metric | Meaning in the collected friendship graph |
+Press `Escape` to close the focused detail window. Missing ban records indicate unavailable or skipped data rather than confirmed clean history.
+
+## Graph metrics
+
+Metrics use admitted profiles and undirected friendship edges only. Shared-group links stay separate from friendship centrality.
+
+| Metric | Meaning in the collected graph |
 | --- | --- |
-| Degree | Number of connected friendship edges |
-| Betweenness | Normalized shortest-path centrality |
-| Community | Louvain grouping of admitted friendship links |
-| Hub | Positive betweenness at or above the configured percentile |
+| Degree | Connected friendship edges for this profile |
+| Betweenness | Normalized shortest-path centrality across admitted nodes |
+| Community | Deterministic Louvain cluster ID |
+| Hub | Positive betweenness at or above **Hub cutoff** |
 
-Community colors describe detected clusters; they do not identify real-world groups. When betweenness is zero across the graph, there are no hubs. Optional group links are separate from friendship metrics.
+Community colors mark structural clusters inside the collected graph, not verified real-world groups. When every node has zero betweenness, no hubs exist.
 
-## Explore and export
+## Filter, arrange, and export
 
 | Control | Action |
 | --- | --- |
-| Connections | Show friendships, shared-group links or both |
-| Community / Friend list | Limit the view by cluster or collection status |
-| Show | Inspect the selected account's direct neighbours or two hops |
-| Min. connections | Keep profiles with at least this many links of the selected type in the collected graph |
-| Node size / Show labels | Adjust how profiles appear |
-| Pause / Resume | Stop or resume the automatic layout |
-| Save image | Download the current view as a PNG with a 4,096-pixel long edge |
-| Nodes CSV / Edges CSV | Download graph data for [Gephi](/docs/guides/gephi) |
+| **Connections** | Display friendships, shared-group links, or both |
+| **Community** and **Friend list** | Filter visible nodes by cluster or list status |
+| **Show** | Focus on the selected profile's direct neighbors or two hops |
+| **Min. connections** | Keep profiles meeting the link threshold in the collected graph |
+| **Node size** and **Show labels** | Adjust node radius and label visibility |
+| **Pause** / **Resume** | Stop or resume the ForceAtlas2 worker layout |
+| **Save image** | Export the filtered camera view as a 4,096-pixel PNG |
+| **Nodes CSV** / **Edges CSV** | Download graph tables for [Gephi](/docs/guides/gephi) |
 
-Search highlights matches without hiding other profiles. Selection highlights its connections; the footer counts links visible under the current filters. Group links stay separate from friendship centrality.
+Search highlights matching profiles without hiding the rest of the graph. Selection highlights connected neighbors and updates the visible link count in the footer.
 
-Drag a node to pin its position. Choose **Unpin** to let it move during the next arrangement. Drag empty space to pan, use the wheel or **+ / −** to zoom, and choose **Fit** to reset the camera. The **Profiles** list supports keyboard selection; with the graph focused, use arrow keys to pan and **Enter** for Details.
+## Camera and keyboard navigation
 
-Layout starts automatically when Network opens and stops when settled. It pauses while Network is hidden and resumes when you return if it was still running. A manual pause stays paused. Large or dense graphs can still render slowly; hide labels, use filters or pause layout. Pictures load only when their circles are large enough to read. Exploration uses saved observations and makes no new Steam API requests.
+- Drag a node to pin it in place, or choose **Unpin** to release it during layout.
+- Drag empty space to pan, use the scroll wheel or **+ / -** to zoom, and choose **Fit** to reset.
+- Focus the **Profiles** list to step through accounts with keyboard arrows.
+- Focus the graph canvas to pan with arrow keys and press `Enter` for **Details**.
 
-## Compare coverage first
+ForceAtlas2 starts automatically when **Network** opens and pauses while hidden. Manual pauses persist across tab switches.
 
-Graph metrics use admitted accounts and observed friendship edges. Ranking can include direct friends outside the admitted graph. A node cap or unavailable list changes the measured graph; compare runs only with that context. See [privacy and coverage](/docs/explanation/privacy).
+Exploration reads saved observations only and makes no Steam requests. For dense graphs, hide labels, pause layout, or raise **Min. connections**.
 
-## Compare details
+## Compare coverage before interpreting
 
-Each **Details** button opens an independent window. Keep several open to compare profiles or records. Drag a title bar, or focus it and use the arrow keys, to move the window. **Escape** closes the focused window.
+A node cap or private friend list changes measured centrality and clusters. Read [privacy and coverage](/docs/explanation/privacy) before comparing runs.

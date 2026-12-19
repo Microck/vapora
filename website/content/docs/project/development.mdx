@@ -1,67 +1,79 @@
 ---
 title: "Development"
-description: "Build, test and package the app or documentation."
+description: "Run typechecks, unit tests, fixture browser suites, benchmarks, and native desktop builds."
 ---
 
-## App checks
+## Core verification
 
-From the repository root:
+From the repository root, install dependencies and run the verification suite:
 
-```sh
+```bash
 npm ci
 npm run verify
 ```
 
-| Command | What it checks |
+| Script | Scope |
 | --- | --- |
-| `npm run verify` | TypeScript, Oxlint, build and domain/integration tests |
-| `VAPORA_BROWSER=/path/to/chrome npm run test:e2e` | Real HTTP fixtures, saved data and downloads |
-| `npm run dev` | Builds and starts the local browser app |
+| `npm run check` | TypeScript typecheck (`tsc --noEmit`) |
+| `npm run lint` | Oxlint including anti-slop and Effect rules |
+| `npm test` | Build plus Node test runner domain and integration tests |
+| `npm run verify` | Runs `check`, `lint`, and `test` in sequence |
+| `npm run dev` | Builds the app and starts the local browser server |
 
-Browser E2E needs installed Chrome/Chromium. Fixture tests use no Steam key. CI runs core checks on Linux, Windows and macOS, and browser E2E on Linux.
+## Browser E2E and deterministic smoke tests
 
-## Desktop packages
+Fixture suites run against disposable local mock Steam and history servers without needing a real Steam API key.
 
-```sh
+```bash tab="Puppeteer E2E"
+VAPORA_BROWSER=/path/to/chrome npm run test:e2e
+```
+
+```bash tab="Deterministic E2E"
+npm run build
+npx e2e-web install chromium
+npm run test:e2e:deterministic
+```
+
+Neither fixture suite proves live Steam API behavior or native OS desktop installers.
+
+## Analysis benchmarking
+
+To record a baseline ranking output and seven timing samples before optimizing analysis code:
+
+```bash
+node tools/benchmark-analysis.mjs --record /tmp/baseline.json
+node tools/benchmark-analysis.mjs --compare /tmp/baseline.json
+```
+
+`--compare` asserts byte-identical ranking output before reporting timing deltas.
+
+## Desktop packaging and verification
+
+Build a native desktop package under `release/` without publishing:
+
+```bash
 npm run package
 ```
 
-This creates a native package in `release/` without publishing it. Packages exclude local keys, saved data and development dependencies.
+Packages exclude local credentials, saved data, fixtures, and devDependencies. Test the packaged binary against local fixtures:
 
-Test the packaged app:
-
-```sh
+```bash
 VAPORA_DESKTOP=/path/to/executable \
 VAPORA_DESKTOP_ASAR=/path/to/resources/app.asar \
 npm run test:desktop
 ```
 
-The desktop test checks bundled files, launches with fresh storage, completes a fixture scan, downloads exports and closes the native window.
-
-| CI platform | Additional check |
-| --- | --- |
-| Windows | Launches the portable EXE, moves it with its data, reopens the run and downloads exports again |
-| Linux | Runs desktop tests under Xvfb |
-
-## Contracts and verification
-
-CLI, browser and desktop share the scanner, analysis and storage.
-
-- [Product contract](https://github.com/Microck/vapora/blob/main/docs/product-contract.md)
-- [E2E report](https://github.com/Microck/vapora/blob/main/docs/e2e-verification.md)
-- [Release runbook](https://github.com/Microck/vapora/blob/main/docs/release-runbook.md)
-
-Recorded live Steam verification covers five accounts. It does not establish large-network behavior.
+Windows CI verifies both the NSIS installer and moving the portable EXE alongside `Vapora-data`. Linux CI runs desktop tests under `Xvfb`.
 
 ## Documentation site
 
-The website has its own package and lockfile in `website/`. It is not bundled into the desktop app.
+The Fumadocs site maintains its own manifest and lockfile under `website/` and is excluded from desktop packages.
 
-```sh
+```bash
 cd website
 npm ci
 npm run dev
 npm run verify
 ```
 
-Website verification checks types, renders every page, validates links and anchors, and tests static search. See [documentation maintenance](/docs/project/documentation).
+See [maintain and publish the docs](/docs/project/documentation) and the [product contract](https://github.com/Microck/vapora/blob/main/docs/product-contract.md).

@@ -1,11 +1,13 @@
 {
   "title": "Guides",
+  "defaultOpen": true,
   "pages": [
     "scanning",
     "network",
     "ranking",
     "history",
     "gephi",
+    "obsidian",
     "saved-runs",
     "troubleshooting"
   ]

@@ -1,39 +1,65 @@
 ---
 title: "Rerank saved observations"
-description: "Change scoring controls offline without repeating a Steam scan."
+description: "Adjust weights and baselines offline on completed runs without repeating Steam collection."
 ---
 
-1. Open a completed run's **Ranking** tab.
-2. Set the weights and baseline controls.
-3. Select **Save ranking** to regenerate reports and CSVs offline.
+Reranking recomputes friend scores, location support, and attached history indices from saved observations without contacting Steam.
+
+<Steps>
+<Step>
+
+Open a completed run in **Results** and select the **Ranking** tab.
+
+</Step>
+<Step>
+
+Adjust weights, baselines, and location rules.
+
+</Step>
+<Step>
+
+Select **Save ranking** to update `scan.json` settings and regenerate `analysis.json` and CSV exports offline.
+
+</Step>
+</Steps>
 
 ![Ranking tab with fixture data](/screenshots/ranking.png)
 
-## Controls
+## Ranking controls
 
-| Control | Default |
-| --- | --- |
-| Incoming-mutual count weight | 1; the only enabled score component |
-| Friend, group and game Jaccard weights | 0 |
-| Top N | 5 |
-| Count baseline | 50 |
-| Location aggregation | Product |
-| Location baseline | 100 |
+Use the exact UI controls in **Ranking** (and **Ranking options** on the Scan tab):
 
-- Reranking uses saved observations and needs no API key or provider calls.
-- Missing games, groups or friendships remain missing, with availability visible.
-- All-zero weights produce no combined index and sort observed incoming counts.
-- Attached history indices are recalculated; collection settings and observations stay intact.
-- Incomplete runs and concurrent Steam/analysis operations reject reranking.
+| UI label | Default | Effect |
+| --- | --- | --- |
+| **Mutual weight** | `1` | Weight for the incoming-mutual count index |
+| **Jaccard weight** | `0` | Weight for friend-list Jaccard overlap |
+| **Group weight** | `0` | Weight for shared-group Jaccard overlap |
+| **Game weight** | `0` | Weight for shared-game Jaccard overlap |
+| **Top N** | `5` | Largest counts averaged in the reference population |
+| **Count scale** | `50` | Fixed count baseline in the 2:2:1 index |
+| **Location rule** | `Product` | Combines per-city incoming counts as `Product` or `Sum` |
+| **Location scale** | `100` | Fixed city-support baseline |
+| **Hub cutoff** | `0.99` | Betweenness percentile threshold for marking hubs |
 
-## Recover exports
+- Missing group, game, or friend observations remain unknown with their availability visible.
+- Setting all four weights to `0` omits the combined index and sorts by raw incoming mutual counts.
+- Collection settings and raw observations inside `scan.json` stay unchanged.
+- Incomplete runs and concurrent Steam or analysis jobs reject reranking.
 
-Use **Exports → Rebuild exports** on a completed run when you need to regenerate files from current saved observations. It preserves checkpoint bytes and attached history.
+## Rebuild exports offline
 
-```sh
-npm start -- analyze RUN_ID --root ./research
+To regenerate `analysis.json` and CSV files without editing ranking settings, select **Exports → Rebuild exports** on a completed run.
+
+From the CLI, run `analyze` with the run ID:
+
+```bash
+npm start -- analyze 20260401T120000Z-a1b2c3d4e5f6 --root ./research
 ```
 
-The CLI rebuilds reports; it does not provide a command to change a saved run's ranking weights. Use **Save ranking** in the UI for that.
+```text title="Output"
+142 nodes analyzed. Exports: ./research/outputs/20260401T120000Z-a1b2c3d4e5f6
+```
 
-Read [scoring reference](/docs/reference/scoring) for formulas and [settings](/docs/reference/settings) for allowed values.
+The CLI `analyze` command rebuilds files from saved settings and does not modify weights. Use **Save ranking** in the UI to change weights on a saved run.
+
+Read [scoring and populations](/docs/reference/scoring) for the exact equations and [settings reference](/docs/reference/settings) for allowed ranges.

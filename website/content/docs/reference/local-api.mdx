@@ -1,0 +1,64 @@
+---
+title: "Local HTTP API"
+description: "Loopback JSON endpoints, security checks, payloads, and status codes served by Vapora."
+---
+
+Both `npm start -- serve` and the Electron desktop host run the same loopback HTTP server defined in [`src/server.ts`](https://github.com/Microck/vapora/blob/main/src/server.ts).
+
+## Transport and security contract
+
+- **Bind address:** `127.0.0.1` only (`--port 3000` by default; desktop binds port `0`).
+- **Host check:** Requests whose `Host` header differs from the server origin return HTTP `403`.
+- **Mutation check:** `POST` endpoints require an exact `Origin` header match and `Content-Type: application/json`.
+- **Body limits:** Request bodies cap at **5 MB**; uploaded history `contents` cap at **2 MB**.
+- **Credential isolation:** Steam API keys stay in server memory or `steam-key.enc` and never appear in any response.
+
+Error responses return HTTP `400`, `403`, `404`, or `405` with a JSON error object:
+
+```json title="Response"
+{ "error": "Set a Steam API key before scanning." }
+```
+
+## Read endpoints (`GET`)
+
+| Endpoint | Status | Response |
+| --- | --- | --- |
+| `GET /api/state` | `200` | Current key status, saved profiles, active job progress, run summaries, and invalid-run issues |
+| `GET /api/runs/:id` | `200` | `RunView` containing `scan`, computed `report`, optional `history`, and `historyError` |
+| `GET /api/profiles/:name` | `200` | Saved `Settings` JSON object for `:name` |
+| `GET /api/download?id=RUN_ID&file=ARTIFACT` | `200` | Downloads one allowlisted artifact with `Content-Disposition: attachment` |
+| `GET /api/obsidian?id=RUN_ID` | `200` | Builds and streams `vapora-<run-id>-obsidian.zip` off the main thread |
+
+Allowed `file` query values for `/api/download` are `scan.json`, `analysis.json`, `probable-friends.csv`, `gephi/nodes.csv`, `gephi/edges.csv`, `run.log`, and `history.json`.
+
+## Mutation endpoints (`POST`)
+
+| Endpoint | Request body | Success status and response |
+| --- | --- | --- |
+| `POST /api/key` | `{ key, remember }` | `200` `{ ok: true }` after Steam validation succeeds |
+| `POST /api/key/forget` | `{}` | `200` `{ ok: true }` after removing desktop `steam-key.enc` |
+| `POST /api/target` | `{ target, settings }` | `200` resolved `Player` summary without creating a run |
+| `POST /api/estimate` | `{ target, settings }` | `200` `Estimate` object |
+| `POST /api/scan` | `{ target, settings }` | `202` `{ ok: true }` and starts asynchronous collection |
+| `POST /api/resume` | `{ id }` | `202` `{ ok: true }` and resumes an incomplete run |
+| `POST /api/cancel` | `{}` | `200` `{ ok: true }` after interrupting the active job |
+| `POST /api/profiles` | `{ name, settings }` | `200` `{ ok: true }` after writing `profiles/<name>.json` |
+| `POST /api/analyze` | `{ id, ranking }` | `200` updated `RunView` with new ranking persisted |
+| `POST /api/rebuild` | `{ id }` | `200` `RunView` after regenerating exports without changing `scan.json` |
+| `POST /api/history` | `{ contents, runId? }` | `200` normalized `HistoryReport` |
+| `POST /api/history/account` | `{ id, refresh, runId? }` | `200` `HistoryState` (`ready`, `partial`, or `unavailable`) |
+
+## State payload (`GET /api/state`)
+
+<TypeTable
+  type={{
+    hasKey: { type: 'boolean', description: 'Whether a Steam API key is active in server memory.' },
+    keyStorage: { type: '{ available: boolean; remembered: boolean } | null', description: 'Desktop OS-encryption status, or null in browser mode.' },
+    profiles: { type: 'string[]', description: 'Sorted names of saved settings profiles.' },
+    runs: { type: 'RunSummary[]', description: 'Valid saved runs sorted newest first with seed, status, and node count.' },
+    runIssues: { type: '{ id: string; message: string }[]', description: 'Per-directory diagnostics for damaged or legacy checkpoints.' },
+    job: { type: '{ operationId: string | null; status: string; id: string | null; error: string | null; progress: Progress | null }', description: 'State of the single active Steam operation.' },
+  }}
+/>
+
+Only one Steam scan, resume, estimate, key validation, or analysis mutation runs at a time. Concurrent requests return HTTP `400` with a wait message.

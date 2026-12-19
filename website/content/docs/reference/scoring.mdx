@@ -1,121 +1,118 @@
 ---
 title: "Scoring and populations"
-description: "Formulas, reference populations and missing evidence."
+description: "Exact mathematical formulas, reference populations, missing-signal rules, and tie-breaking."
 ---
 
-Scores measure captured support. They are not probabilities of friendship or proof of residence.
+<Callout type="info" title="Heuristic scores only">
+  Scores summarize observed public evidence. They are not friendship probabilities and do not verify real-life residence.
+</Callout>
 
 ## Count index
 
-For count `x`, reference population `P` and baseline `B`:
+For an observed count $$x$$, a reference population $$P$$, a top-slice size $$N$$ (`topN`), and a fixed count baseline $$B$$ (`countBaseline`):
 
-```text
-A(x) = 100 * (
-    2 * min(1, x / max(1, 1.5 * meanTopN(P)))
-  + 2 * min(1, x / max(1, max(P)))
-  +     min(1, x / B)
-) / 5
+```math
+\begin{aligned}
+A(x) = 20 \Bigl(
+  &\; 2 \min\!\left(1,\; \frac{x}{\max(1,\; 1.5 \cdot \operatorname{meanTop}_N(P))}\right) \\
+  &+ 2 \min\!\left(1,\; \frac{x}{\max(1,\; \max(P))}\right)
+  + \min\!\left(1,\; \frac{x}{B}\right)
+\Bigr)
+\end{aligned}
 ```
 
-| Parameter | Default or meaning |
-| --- | --- |
-| Top N | 5 |
-| Baseline B | 50 |
-| `meanTopN(P)` | Mean of the largest Top N counts |
-| Empty P | No index |
+| Symbol | Default | Definition |
+| --- | --- | --- |
+| $$N$$ | `5` | Count of largest values averaged in `meanTopN(P)` |
+| $$B$$ | `50` | Fixed count scale baseline |
+| $$P = \emptyset$$ | `null` | Produces no index when the reference population is empty |
 
 ### Network reference population
 
-`P` contains every known direct friend, including zero observed incoming counts and friends outside the admitted graph.
+In network ranking, $$P$$ contains every known direct friend of the target, including friends with zero observed incoming mutuals and friends outside the admitted node cap.
 
-- **Incoming mutuals:** appearances in other direct friends' observed lists.
-- **Undirected mutuals:** a separate count; do not substitute it for incoming mutuals.
-- **Unknown lists:** add no observed edges. They are not measured empty lists.
+- **Incoming mutuals:** Count of other direct friends whose public friend lists contain this candidate.
+- **Undirected mutuals:** Separate union count from both directions; never substituted into $$A(x)$$.
+- **Unknown lists:** Add no edges and remain distinct from confirmed empty lists.
 
-## Combined index
+## Combined friend index
 
-```text
-combined = (
-    wm * A(incomingMutual)
-  + 100 * wf * Jfriends
-  + 100 * wg * Jgroups
-  + 100 * wa * Jgames
-) / sum(weights)
+Given weights $$w_m$$ (`mutual`), $$w_f$$ (`jaccard`), $$w_g$$ (`groups`), and $$w_a$$ (`games`) with $$W = w_m + w_f + w_g + w_a$$:
+
+```math
+\operatorname{combined} = \frac{
+  w_m \cdot A(\text{incomingMutual})
+  + 100\, w_f \cdot J_{\text{friends}}
+  + 100\, w_g \cdot J_{\text{groups}}
+  + 100\, w_a \cdot J_{\text{games}}
+}{W}
 ```
 
-| Signal | Default weight |
+| Signal | Default weight | Comparison rule |
+| --- | --- | --- |
+| Incoming-mutual count index | `1` | Applied to `incomingMutual` |
+| Friend Jaccard ($$J_{\text{friends}}$$) | `0` | `shared / max(1, union)` when both friend lists are public |
+| Group Jaccard ($$J_{\text{groups}}$$) | `0` | `shared / max(1, union)` when both group lists are public |
+| Game Jaccard ($$J_{\text{games}}$$) | `0` | `shared / max(1, union)` when both game libraries are public |
+
+| Edge condition | Behavior |
 | --- | --- |
-| Incoming-mutual count index | 1 |
-| Friend Jaccard | 0 |
-| Group Jaccard | 0 |
-| Game Jaccard | 0 |
+| Both lists public and empty | Jaccard equals `0` |
+| Missing or private comparison | Contributes `0` support while keeping $$W$$ unchanged and availability visible |
+| All four weights equal `0` | Combined score is `null`; rows sort by `incomingMutual` descending |
+| Tied scores | Broken deterministically by ascending `SteamID64` |
 
-Optional comparisons use bounded Jaccard; raw overlap counts remain available.
-
-| Condition | Behavior |
-| --- | --- |
-| Complete, empty union | Jaccard is zero |
-| Unknown comparison | No observed support; denominator unchanged and availability visible |
-| All weights zero | No combined index; sort by observed incoming count |
-| Equal scores | Break ties by Steam ID |
-
-Sorting retains full precision. Rounding happens only for display.
+Sorting preserves full floating-point precision. Rounding happens only during UI display. Neither `score` nor `evidence_score` rescales the top candidate to `100`.
 
 ## Friend-comment index
 
-The same count formula uses a different reference population:
+History comment ranking applies the same formula $$A(x)$$ to a separate reference population:
 
-- Include positive-count authors with friendship evidence anywhere in the captures, including former friends.
-- Exclude nonfriend commenters and displayed zero rows from the reference.
-- Friendship filters do not change the reference; date ranges do.
-- Profile and ban metadata filters use source observation dates.
+- Include only positive-count comment authors with friendship evidence anywhere in the retained captures, including former friends.
+- Exclude nonfriend commenters and zero-count rows from $$P$$.
+- Membership filters do not alter $$P$$. Date-range filters recompute $$P$$ before scoring.
 
-There is no second all-commenter index. Comment ranking describes captured scope, not every comment ever made.
+There is no combined all-commenter index.
 
 ## Location support
 
-Network and friend-comment location evidence are calculated separately. Only supplied country/city codes participate; missing-city records stay visible outside the calculation.
+Network and friend-comment location signals are computed independently using only accounts that publish both a country code and a numeric city ID.
 
-For city support `s`, total support `T` and location baseline `B_location`:
+For a city's raw support $$s$$, the sum of all cities' supports $$T = \sum s_i$$, and baseline $$B_{\text{loc}}$$ (`locationBaseline`):
 
-```text
-L = 100 * (2 * s / T + min(1, s / B_location)) / 3
+```math
+L = \frac{100}{3} \left(
+  2 \cdot \frac{s}{T}
+  + \min\!\left(1, \frac{s}{B_{\text{loc}}}\right)
+\right)
 ```
 
-| Setting or condition | Behavior |
+| Control or rule | Behavior |
 | --- | --- |
-| Aggregation | Sum or product; default product |
-| Location baseline | Default 100 |
-| Product includes zero | Support is zero |
-| Total support is zero | No index or share |
-| Arithmetic | Exact integer sums/products; bounded ratio conversion |
-| Export | Decimal strings preserve integer precision |
+| **Location rule** (`product`, default) | Exact `BigInt` product of contributors' counts; any `0` contributor makes $$s = 0$$ |
+| **Location rule** (`sum`) | Exact `BigInt` sum of contributors' counts |
+| **Location scale** ($$B_{\text{loc}}$$) | Default `100` |
+| $$T = 0$$ | `share` and `index` are `null` |
+| Precision | Ratios convert via scaled `BigInt` division; JSON exports store `support` as exact decimal strings |
 
-Results retain contributor and zero-contributor counts, raw support, source population and coverage. Self-reported location fields and these indices do not establish residence.
+## Graph metrics
 
-## Network metrics and score scaling
-
-| Metric | Calculation |
+| Metric | Implementation |
 | --- | --- |
-| Friendship graph | Undirected, admitted profiles and observed friendships only |
-| Community | Louvain |
-| Betweenness | Normalized, unweighted |
-| Hub | Positive betweenness at or above the configured percentile |
-| Group links | Excluded from friendship metrics |
-
-`score` and `evidence_score` contain the same bounded combined index. The leading candidate is not rescaled to 100. Missing observations can reduce observed support without establishing absence.
+| Graph scope | Undirected graph of admitted nodes and `friend` edges only |
+| Communities | Deterministic Louvain (`randomWalk: false`, unweighted) |
+| Betweenness | Normalized unweighted shortest-path centrality (`graph.order > 2`) |
+| Hubs | Nodes with positive betweenness at or above the `hubPercentile` threshold |
 
 ## Worked count example
 
-With population `[10, 5, 0]`, Top N **5** and baseline **50**:
+Given $$P = [10, 5, 0]$$, $$N = 5$$, and $$B = 50$$:
 
-1. `meanTopN(P) = 5` and `max(P) = 10`.
-2. For count **5**, the three terms are `2 × 5/7.5`, `2 × 5/10` and `5/50`.
-3. `A(5) ≈ 48.67`.
+1. $$\operatorname{meanTop}_5(P) = 5$$ and $$\max(P) = 10$$.
+2. For $$x = 5$$, the three weighted terms are $$2 \cdot \frac{5}{7.5} = \frac{4}{3}$$, $$2 \cdot \frac{5}{10} = 1$$, and $$\frac{5}{50} = 0.1$$.
+3. $$A(5) = \frac{100}{5} \left(\frac{4}{3} + 1 + 0.1\right) \approx 48.67$$.
 
-The zero row participates in the network reference. Friend-comment ranking uses the separate population described above.
-
-## Source
+## Source files
 
 - [`src/scoring.ts`](https://github.com/Microck/vapora/blob/main/src/scoring.ts)
 - [`src/analysis.ts`](https://github.com/Microck/vapora/blob/main/src/analysis.ts)

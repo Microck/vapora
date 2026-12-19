@@ -1,77 +1,120 @@
 ---
 title: "CLI reference"
-description: "Complete command surface and option behavior for the local app."
+description: "Every Vapora CLI command, option, output format, and exit rule."
 ---
 
-Commands run from a built source checkout through `npm start -- COMMAND`. The desktop release is an app download, not a separately installed `vapora` shell command.
+Run CLI commands from a built source checkout with `npm start -- COMMAND`. Desktop downloads bundle the GUI app and do not install a global `vapora` binary.
 
-```sh
+```bash
 npm start -- --help
 ```
 
 ## Commands
 
-| Command | Purpose | Steam key |
+| Command | Purpose | Requires `STEAM_API_KEY` |
 | --- | --- | --- |
-| `serve` | Start browser UI; default command | Needed only for live Steam operations |
-| `scan TARGET` | Collect and export a new network | Required |
-| `estimate TARGET` | Sample without saving a run; print JSON | Required |
-| `resume RUN_ID` | Continue checkpoint using its settings | Required |
-| `analyze RUN_ID` | Rebuild saved reports and exports | No |
-| `recent` | Print saved run ID, status, seed and node count | No |
-| `profiles` | List named settings profiles | No |
-| `profile-save NAME` | Save selected settings as a profile | No |
-| `history FILE` | Import JSON / NDJSON / provider data stream | No |
+| `serve` | Start the local loopback browser UI (default command) | Only for live Steam actions |
+| `scan TARGET` | Collect a new network and write all exports | Yes |
+| `estimate TARGET` | Sample public friend lists without saving a run | Yes |
+| `resume RUN_ID` | Continue a saved checkpoint using its stored settings | Yes |
+| `analyze RUN_ID` | Rebuild `analysis.json` and CSVs from `scan.json` | No |
+| `recent` | List saved runs and report invalid run directories | No |
+| `profiles` | List saved configuration profile names | No |
+| `profile-save NAME` | Save resolved settings as a named profile | No |
+| `history FILE` | Import history JSON, NDJSON, or provider stream | No |
 
-## Examples
+Each command rejects extra positional arguments before touching storage or the network.
 
-```sh
+## Examples and outputs
+
+### Estimate a network
+
+```bash
+npm start -- estimate '76561198000000000' --depth 2 --max-nodes 300
+```
+
+```json title="Output"
+{
+  "seed": "76561198000000000",
+  "available": true,
+  "directFriends": 48,
+  "sampleSize": 5,
+  "estimatedNodes": 300,
+  "cappedAt": 300,
+  "note": "Sampling estimate; private lists and overlapping friends affect coverage."
+}
+```
+
+### List saved runs and rebuild exports
+
+```bash
+npm start -- recent --root ./research
+```
+
+```text title="Output"
+20260401T120000Z-a1b2c3d4e5f6	complete	76561198000000000	142 nodes
+```
+
+```bash
+npm start -- analyze 20260401T120000Z-a1b2c3d4e5f6 --root ./research
+```
+
+```text title="Output"
+142 nodes analyzed. Exports: ./research/outputs/20260401T120000Z-a1b2c3d4e5f6
+```
+
+### Scan with presets or profiles
+
+```bash
 npm start -- serve --port 3001 --root ./research
 npm start -- scan 'https://steamcommunity.com/id/example' --preset inner
 npm start -- scan '76561198000000000' --depth 2 --max-nodes 200 --skip-private --games
-npm start -- estimate '76561198000000000' --depth 2
-npm start -- recent
-npm start -- resume RUN_ID
-npm start -- analyze RUN_ID
 npm start -- profile-save small --depth 1 --max-nodes 100
 npm start -- scan 'https://steamcommunity.com/id/example' --profile small
-npm start -- profiles
-npm start -- history profile.json --run RUN_ID
+npm start -- history profile.json --run 20260401T120000Z-a1b2c3d4e5f6
 ```
-
-Replace sample targets and `RUN_ID`. `/id/NAME` means vanity name, including numeric names; `/profiles/ID` and bare numeric targets mean SteamID64. All commands accept `--root DIRECTORY`; use the same root when reading a previous run.
 
 ## Options
 
-| Option | Use |
+| Flag | Value | Scope |
+| --- | --- | --- |
+| `--preset` | `inner` or `community` | `scan`, `estimate`, `profile-save` |
+| `--profile` | Saved profile name | `scan`, `estimate`, `profile-save` |
+| `--depth` | Integer `1..5` | `scan`, `estimate`, `profile-save` |
+| `--max-nodes` | Integer `0..1000` (`0` uncapped) | `scan`, `estimate`, `profile-save` |
+| `--rpm` | Integer `0..120` (`0` unpaced) | `scan`, `estimate`, `profile-save` |
+| `--groups` | Boolean flag | `scan`, `estimate`, `profile-save` |
+| `--games` | Boolean flag | `scan`, `estimate`, `profile-save` |
+| `--skip-private` | Boolean flag | `scan`, `estimate`, `profile-save` |
+| `--hub-percentile` | Number `0.5..1` | `scan`, `estimate`, `profile-save` |
+| `--mutual-weight` | Number `0..100` | `scan`, `estimate`, `profile-save` |
+| `--jaccard-weight` | Number `0..100` | `scan`, `estimate`, `profile-save` |
+| `--group-weight` | Number `0..100` | `scan`, `estimate`, `profile-save` |
+| `--game-weight` | Number `0..100` | `scan`, `estimate`, `profile-save` |
+| `--top-n` | Integer `1..1000` | `scan`, `estimate`, `profile-save` |
+| `--count-baseline` | Integer `1..1000000` | `scan`, `estimate`, `profile-save` |
+| `--location-support` | `sum` or `product` | `scan`, `estimate`, `profile-save` |
+| `--location-baseline` | Integer `1..1000000` | `scan`, `estimate`, `profile-save` |
+| `--root` | Data root directory | All commands |
+| `--port` | Integer `0..65535` (default `3000`) | `serve` |
+| `--run` | Target `RUN_ID` | `history` |
+| `--help`, `-h` | Print usage and exit | All commands |
+
+`resume` uses the settings stored inside `scan.json`. `analyze`, `recent`, `profiles`, and `history` ignore ranking flags.
+
+## Output, signals, and interactive mode
+
+| Command | Standard output |
 | --- | --- |
-| `--preset inner\|community` | Collection preset |
-| `--profile NAME` | Load saved settings |
-| `--depth`, `--max-nodes`, `--rpm` | Collection scope and pacing |
-| `--groups`, `--games`, `--skip-private` | Enable optional collection behavior |
-| `--hub-percentile` | Hub threshold |
-| `--mutual-weight`, `--jaccard-weight`, `--group-weight`, `--game-weight` | Ranking blend |
-| `--top-n`, `--count-baseline` | Count-index reference controls |
-| `--location-support sum\|product`, `--location-baseline` | Location calculation |
-| `--root DIRECTORY` | Local data root; defaults to working directory |
-| `--port PORT` | Serve port, integer 0–65535; default 3000; 0 chooses a free port |
-| `--run RUN_ID` | Attach imported history to a matching run |
-| `--help`, `-h` | Print help and exit |
+| `estimate`, `history` | Formatted JSON |
+| `recent` | Tab-separated run rows plus invalid-directory notices |
+| `profiles` | One profile name per line |
+| `scan`, `resume` | Live TTY progress line and final output path |
+| `serve` | Loopback origin URL |
 
-Accepted ranges and defaults are in [settings](/docs/reference/settings). Collection/ranking flags apply when choosing settings for scan, estimate or profile-save. Resume keeps saved settings. Analyze, recent, profiles and history do not apply ranking overrides.
+- **Errors:** Written to `stderr` with exit code `1`. There is no global JSON flag.
+- **Signals:** `SIGINT` and `SIGTERM` interrupt collection, save the checkpoint, and close the server cleanly.
+- **No arguments in a TTY:** Prompts for `serve`, `scan`, `estimate`, or `recent`.
+- **No arguments without a TTY:** Starts `serve` until interrupted.
 
-## Output and termination
-
-| Command | Output |
-| --- | --- |
-| `estimate`, `history` | JSON |
-| `recent` | Tab-separated summaries and invalid-file notices |
-| `profiles` | One name per line |
-| `scan`, `resume` | Progress on interactive terminals; completion paths |
-| `serve` | Server address |
-
-Errors go to stderr with a nonzero exit status. There is no global JSON-output mode.
-
-- **Stop:** SIGINT/SIGTERM cancels collection while preserving checkpoints, or closes the browser server.
-- **No arguments, interactive terminal:** choose browser, scan, estimate or recent from a prompt.
-- **No command, noninteractive terminal:** starts `serve` and stays running until stopped.
+See [settings reference](/docs/reference/settings) for defaults and validation bounds.

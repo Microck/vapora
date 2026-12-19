@@ -1,6 +1,6 @@
 # vapora docs
 
-Fumadocs + Next.js documentation site for Vapora 2.2.0.
+Fumadocs + Next.js static documentation site for Vapora 2.2.6.
 
 ```sh
 npm ci
@@ -8,6 +8,6 @@ npm run dev
 npm run verify
 ```
 
-Run commands in this directory with Node.js 24+. `npm run build` creates `out/`; deploy that directory at a static host's domain root. Search uses the exported `/api/search` index, with queries executed locally in the browser. No Steam key or app runtime is needed.
+Run commands in this directory with Node.js 24+. `npm run build` exports the static site to `out/` for deployment at the domain root. Search runs locally in the browser against `/api/search`, with dual-mode light/dark theming, static Open Graph images, per-page Markdown exports under `/llms.mdx/docs/`, SSR Mermaid diagrams, and KaTeX scoring formulas.
 
-Content lives in `content/docs/`; ordering lives in `meta.json`. The predev/prebuild script copies the existing repository screenshots and icon into ignored public paths. See [maintenance and deployment](content/docs/project/documentation.mdx).
+Content lives in `content/docs/`; sidebar ordering lives in `meta.json`. `scripts/assets.mjs` copies screenshots, fonts, and brand icons before dev and build. See [maintenance and deployment](content/docs/project/documentation.mdx).

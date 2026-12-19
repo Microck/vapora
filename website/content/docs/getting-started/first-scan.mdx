@@ -1,46 +1,77 @@
 ---
 title: "Your first scan"
-description: "A small, bounded tutorial from target lookup to saved exports."
+description: "Walk through target verification, estimation, collection, network exploration, and export."
 ---
 
-## Before you begin
+## Prerequisites
 
-[Install Vapora](/docs/getting-started/installation) and [set an API key](/docs/getting-started/api-key). Choose a Steam account whose public network you want to inspect.
+- [Install Vapora](/docs/getting-started/installation).
+- [Set a Steam API key](/docs/getting-started/api-key).
+- Choose one Steam account whose public friend network you want to inspect.
 
-## 1. Verify the target
+<Steps>
+<Step>
 
-In **Scan**, enter a profile URL or SteamID64. Use the check button to fetch its name and avatar without starting a scan. Typing alone makes no Steam requests. A verified account can load account history independently; history failures do not block the scan.
+### Verify the target account
 
-| Input | Example |
+In **Scan**, enter a Steam account identifier in the **Target** field. Select the checkmark button (**Look up target profile**) to load its name and avatar.
+
+| Accepted format | Example |
 | --- | --- |
 | Vanity URL | `https://steamcommunity.com/id/example` |
 | SteamID64 URL | `https://steamcommunity.com/profiles/76561198000000000` |
 | SteamID64 | `76561198000000000` |
+| SteamID2 | `STEAM_0:0:19870136` |
+| SteamID3 | `[U:1:39740272]` |
+| Bare vanity name | `example` |
 
-These are illustrative identifiers; replace them with your target. For numeric vanity names, use `/id/NAME` explicitly.
+Typing never triggers Steam requests. For numeric vanity names, enter the full `/id/NAME` URL so Vapora does not parse the digits as a SteamID64.
 
-## 2. Bound the scan
+</Step>
+<Step>
 
-Use depth **1**, node cap **100** and requests/min **120** for this first run. Leave groups and games off. Depth 1 admits the target and direct friends. The cap includes the target.
+### Set a bounded scope and estimate
 
-Select **Estimate**. It samples at most five friend lists and respects the cap; it is not a promise of final coverage.
+Set **Depth** to `1`, **Nodes** to `100`, and **Requests/min** to `120`. Leave **Link via shared groups** and **Link via shared games** unchecked.
+
+Select **Estimate** to sample up to five friend lists before collecting. Depth 1 admits the target and direct friends up to the 100-account cap.
 
 ![Estimate view with fixture profiles](/screenshots/estimate.png)
 
-## 3. Analyze
+</Step>
+<Step>
 
-Select **Analyze** and watch the progress. Vapora saves checkpoints after completed scan units. If you cancel, reopen the saved run and resume it later.
+### Run the scan
 
-## 4. Read the result
+Select **Analyze** to start breadth-first collection. Vapora saves an atomic checkpoint after each completed scan unit.
 
-Open **Results**. Inspect the friend ranking and coverage, then open **Network**, choose **Maximize view** and select a node. Notice the distinction between admitted profiles, ranking candidates and unavailable observations.
+If you select **Cancel and save**, reopen the run later from **Results** and continue with **Resume run**.
+
+</Step>
+<Step>
+
+### Inspect coverage and the network
+
+When collection completes, open **Results**. Review the coverage banner and friend ranking table first.
+
+Open the **Network** tab, select **Maximize view**, and click any profile node to inspect its details.
 
 ![Network view with fixture profiles](/screenshots/network.png)
 
-A small or private network may have few usable links. This describes collection coverage, not an absence of friendships.
+A small graph or empty link count reflects public collection coverage, not proof of an empty friend list.
 
-## 5. Keep the output
+</Step>
+<Step>
 
-Open **Exports**. Desktop can open the output folder; browser mode provides downloads. A completed run contains `scan.json`, `analysis.json`, `probable-friends.csv`, `run.log` and Gephi CSVs. Attached history adds `history.json`.
+### Keep your exported files
 
-You now have a saved run you can reopen, rerank and export without collecting again. Continue with [network exploration](/docs/guides/network), [scoring](/docs/reference/scoring) or [Gephi](/docs/guides/gephi).
+Open **Exports** to download generated files, or select **Open output folder** on desktop.
+
+Every completed run writes `scan.json`, `analysis.json`, `probable-friends.csv`, `run.log`, and Gephi CSV files. Attached history adds `history.json`.
+
+</Step>
+</Steps>
+
+## Next steps
+
+Explore [network controls](/docs/guides/network), adjust [offline ranking](/docs/guides/ranking), or import the graph into [Gephi](/docs/guides/gephi).
